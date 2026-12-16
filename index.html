@@ -11,10 +11,10 @@
   <title>Tracker paliwa</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
-  <script src="icons.js?v=10"></script>
+  <script src="icons.js?v=11"></script>
 
   <header class="navbar">
     <div class="month-nav">
@@ -35,11 +35,12 @@
       <div class="scroll"><div class="wrap">
       <div id="summary"></div>
       <div class="group">
-        <button class="row row-btn tint" id="export-csv">
-          <svg class="row-icon-plain"><use href="#i-share"/></svg>Eksportuj miesiąc do CSV
+        <button class="row row-btn tint" id="export-xlsx">
+          <svg class="row-icon-plain"><use href="#i-share"/></svg>Eksportuj miesiąc do Excela (.xlsx)
         </button>
+        <button class="row row-btn tint" id="export-csv">Eksportuj miesiąc do CSV</button>
       </div>
-      <p class="footnote">Na iPhonie otworzy się „Udostępnij” – możesz wysłać plik mailem albo zapisać w Plikach.</p>
+      <p class="footnote">Plik Excela ma trzy arkusze (Podsumowanie, Trasy, Tankowania) z formułami: zmienisz cenę albo licznik i koszty przeliczą się same. Do edycji otwórz go w Numbers albo Microsoft Excel – w „Udostępnij” wybierz jedną z tych apek. Podgląd w Plikach i w Mailu pozwala tylko oglądać.</p>
       </div></div>
     </section>
 
@@ -208,6 +209,7 @@
     <button class="pill wide" data-close>Gotowe</button>
   </dialog>
 
-  <script src="app.js?v=10"></script>
+  <script src="xlsx.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
