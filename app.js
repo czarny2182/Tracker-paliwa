@@ -645,8 +645,101 @@ function buildCsv(ym) {
   return '\uFEFF' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n');
 }
 
+/* ============ EXCEL (.xlsx) – z formułami, do edycji ============ */
+function buildWorkbook(ym) {
+  const X = XLSX_STYLES;
+  const S = (v, s) => ({ v, t: 's', s }), N = (v, s) => ({ v, s }), F = (f, v, s) => ({ f, v, s });
+  const s = summary(ym);
+  const trips = [...s.trips].reverse(), fuels = [...s.fuels].reverse();
+
+  const fN = fuels.length, fLast = Math.max(fN + 1, 2), fTot = fLast + 1;
+
+  /* --- Arkusz: Trasy --- */
+  const tN = trips.length, tLast = Math.max(tN + 1, 2), tTot = tLast + 1;
+  const priceCell = (t, p) => {
+    if (t.price > 0) return N(t.price, X.num2);
+    if (fN && p) return F(`Tankowania!$D$${fTot}`, p, X.num2); // średnia z tankowań w miesiącu
+    return p ? N(p, X.num2) : null;
+  };
+  const tripRows = [[
+    'Data', 'Kategoria', 'Styl jazdy', 'Opis', 'Licznik start', 'Licznik koniec', 'Km',
+    'Spalanie (l/100 km)', 'Litry', 'Cena (zł/l)', 'Źródło ceny', 'Koszt (zł)',
+  ].map((h) => S(h, X.header))];
+  trips.forEach((t, i) => {
+    const r = i + 2, k = tripKm(t), rate = rateFor(t.style), l = k * rate / 100, p = tripPrice(t);
+    tripRows.push([
+      { v: t.date, t: 'd', s: X.date }, S(cat(t.category).name), S(STYLES[t.style] || STYLES.calm), S(t.desc || ''),
+      N(t.start, X.int), N(t.end, X.int), F(`F${r}-E${r}`, k, X.int),
+      N(rate, X.num2), F(`G${r}*H${r}/100`, l, X.num2),
+      priceCell(t, p), S(t.price > 0 ? 'dzienna' : p ? 'średnia z tankowań' : 'brak'),
+      F(`IF(J${r}="","",I${r}*J${r})`, p ? l * p : null, X.num2),
+    ]);
+  });
+  if (!tN) tripRows.push([S('Brak tras w tym miesiącu', X.sub)]);
+  tripRows.push([S('Razem', X.total), null, null, null, null, null,
+    F(`SUM(G2:G${tLast})`, s.km, X.totalInt), null, F(`SUM(I2:I${tLast})`, s.liters, X.totalNum2),
+    null, null, F(`SUM(L2:L${tLast})`, s.cost ?? 0, X.totalNum2)]);
+
+  /* --- Arkusz: Tankowania --- */
+  const fuelRows = [['Data', 'Litry', 'Kwota (zł)', 'Cena za litr (zł)', 'Na fakturę', 'Zdjęcie paragonu']
+    .map((h) => S(h, X.header))];
+  fuels.forEach((f, i) => {
+    const r = i + 2;
+    fuelRows.push([{ v: f.date, t: 'd', s: X.date }, N(f.liters, X.num2), N(f.amount, X.num2),
+      F(`IF(B${r}=0,"",C${r}/B${r})`, f.liters ? f.amount / f.liters : null, X.num2),
+      S(f.invoice ? 'TAK' : 'NIE'), S(f.photo ? 'tak' : 'brak')]);
+  });
+  if (!fN) fuelRows.push([S('Brak tankowań w tym miesiącu', X.sub)]);
+  fuelRows.push([S('Razem', X.total), F(`SUM(B2:B${fLast})`, s.fuelL, X.totalNum2),
+    F(`SUM(C2:C${fLast})`, s.fuelA, X.totalNum2),
+    F(`IF(B${fTot}=0,"",C${fTot}/B${fTot})`, s.fuelL ? s.fuelA / s.fuelL : null, X.totalNum2)]);
+
+  /* --- Arkusz: Podsumowanie (liczone formułami z dwóch pozostałych) --- */
+  const mn = monthName(ym);
+  const sumRows = [
+    [S(`Paliwo – ${mn}`, X.title)],
+    [S(`Spalanie: dziadkowa ${fmt(db.settings.rate, 1)}, dałem pizdzie miodu ${fmt(db.settings.rateHard, 1)} l/100 km`, X.sub)],
+    [S('Zmień liczby w arkuszach Trasy i Tankowania – podsumowanie przeliczy się samo.', X.sub)],
+    [S('Wskaźnik', X.header), S('Wartość', X.header), S('Jednostka', X.header)],
+    [S('Przejechane'), F(`Trasy!G${tTot}`, s.km, X.int), S('km')],
+    [S('Spalone paliwo (szacunek)'), F(`Trasy!I${tTot}`, s.liters, X.num2), S('l')],
+    [S('Koszt paliwa na trasach'), F(`Trasy!L${tTot}`, s.cost ?? 0, X.num2), S('zł')],
+    [S('Średnie spalanie'), F(`IF(B5=0,"",B6/B5*100)`, s.km ? s.liters / s.km * 100 : null, X.num2), S('l/100 km')],
+    [S('Zatankowano'), F(`Tankowania!B${fTot}`, s.fuelL, X.num2), S('l')],
+    [S('Wydano na paliwo'), F(`Tankowania!C${fTot}`, s.fuelA, X.num2), S('zł')],
+    [S('Średnia cena za litr'), F(`IF(B9=0,"",B10/B9)`, s.fuelL ? s.fuelA / s.fuelL : null, X.num2), S('zł/l')],
+    [S('Na fakturę (litry)'), F(`SUMIF(Tankowania!E2:E${fLast},"TAK",Tankowania!B2:B${fLast})`, s.invL, X.num2), S('l')],
+    [S('Na fakturę (kwota)'), F(`SUMIF(Tankowania!E2:E${fLast},"TAK",Tankowania!C2:C${fLast})`, s.invA, X.num2), S('zł')],
+    [],
+    ['Kategoria', 'Tras', 'Km', 'Litry', 'Koszt (zł)', 'Udział w kosztach'].map((h) => S(h, X.header)),
+  ];
+  const catStart = sumRows.length + 1;
+  const cats = db.categories.filter((c) => s.trips.some((t) => t.category === c.id));
+  const catTot = catStart + cats.length;
+  const rng = (col) => `Trasy!$${col}$2:$${col}$${tLast}`;
+  cats.forEach((c, i) => {
+    const r = catStart + i, x = s.byCat.find((y) => y.c.id === c.id);
+    sumRows.push([S(c.name), F(`COUNTIF(${rng('B')},A${r})`, x.count, X.int),
+      F(`SUMIF(${rng('B')},A${r},${rng('G')})`, x.km, X.int),
+      F(`SUMIF(${rng('B')},A${r},${rng('I')})`, x.liters, X.num2),
+      F(`SUMIF(${rng('B')},A${r},${rng('L')})`, x.cost ?? 0, X.num2),
+      F(`IF($E$${catTot}=0,"",E${r}/$E$${catTot})`, s.cost ? (x.cost ?? 0) / s.cost : null, X.pct)]);
+  });
+  const last = Math.max(catTot - 1, catStart);
+  sumRows.push([S('Razem', X.total), F(`SUM(B${catStart}:B${last})`, s.trips.length, X.totalInt),
+    F(`SUM(C${catStart}:C${last})`, s.km, X.totalInt), F(`SUM(D${catStart}:D${last})`, s.liters, X.totalNum2),
+    F(`SUM(E${catStart}:E${last})`, s.cost ?? 0, X.totalNum2)]);
+
+  return buildXlsx([
+    { name: 'Podsumowanie', rows: sumRows, cols: [30, 14, 12, 12, 14, 18] },
+    { name: 'Trasy', rows: tripRows, cols: [12, 14, 20, 28, 13, 14, 8, 12, 10, 11, 18, 12], freeze: 1,
+      filter: tN ? `A1:L${tN + 1}` : null, heights: { 0: 32 } },
+    { name: 'Tankowania', rows: fuelRows, cols: [12, 10, 12, 14, 12, 16], freeze: 1, heights: { 0: 32 } },
+  ]);
+}
+
 async function shareOrDownload(content, filename, mime) {
-  const blob = new Blob([content], { type: mime });
+  const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
   const file = new File([blob], filename, { type: mime });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: filename }); return; }
@@ -659,6 +752,12 @@ async function shareOrDownload(content, filename, mime) {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+
+$('#export-xlsx').addEventListener('click', () => {
+  const ym = currentMonth();
+  shareOrDownload(buildWorkbook(ym), `paliwo-${ym}.xlsx`,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+});
 
 $('#export-csv').addEventListener('click', () => {
   const ym = currentMonth();
