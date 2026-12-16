@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f1115">
+  <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,118 +14,179 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="topbar">
-    <h1>⛽ Tracker paliwa</h1>
-    <label class="month-picker">
-      <span>Miesiąc</span>
-      <input type="month" id="month">
-    </label>
+  <!-- Ikony (SF Symbols-like) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-car" viewBox="0 0 24 24"><path fill="currentColor" d="M5.6 5.6A2.5 2.5 0 0 1 8 4h8a2.5 2.5 0 0 1 2.4 1.6L20 10a2.5 2.5 0 0 1 1.5 2.3V17a1 1 0 0 1-1 1H20v1.5a1.5 1.5 0 0 1-3 0V18H7v1.5a1.5 1.5 0 0 1-3 0V18h-.5a1 1 0 0 1-1-1v-4.7A2.5 2.5 0 0 1 4 10zM7.3 6.3 6.1 10h11.8l-1.2-3.7a.8.8 0 0 0-.7-.5H8a.8.8 0 0 0-.7.5M6.5 15.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3m11 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3"/></symbol>
+    <symbol id="i-fuel" viewBox="0 0 24 24"><path fill="currentColor" d="M5 4.5A2.5 2.5 0 0 1 7.5 2h6A2.5 2.5 0 0 1 16 4.5V11h.5a2 2 0 0 1 2 2v4a.75.75 0 0 0 1.5 0V9.6l-1.7-1.7a1 1 0 1 1 1.4-1.4l2 2a1 1 0 0 1 .3.7V17a2.75 2.75 0 0 1-5.5 0v-4H16v7h.5a1 1 0 1 1 0 2h-12a1 1 0 1 1 0-2H5zM7.5 4a.5.5 0 0 0-.5.5V9h7V4.5a.5.5 0 0 0-.5-.5z"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path fill="currentColor" d="M4 13.5A1.5 1.5 0 0 1 5.5 12h1A1.5 1.5 0 0 1 8 13.5v5A1.5 1.5 0 0 1 6.5 20h-1A1.5 1.5 0 0 1 4 18.5zm6-5A1.5 1.5 0 0 1 11.5 7h1A1.5 1.5 0 0 1 14 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5zm6-4A1.5 1.5 0 0 1 17.5 3h1A1.5 1.5 0 0 1 20 4.5v14a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path fill="currentColor" d="M10.3 2.6a1 1 0 0 1 1-.6h1.4a1 1 0 0 1 1 .6l.6 1.7 1.3.7 1.8-.4a1 1 0 0 1 1 .3l1 1a1 1 0 0 1 .3 1l-.4 1.8.7 1.3 1.7.6a1 1 0 0 1 .6 1v1.4a1 1 0 0 1-.6 1l-1.7.6-.7 1.3.4 1.8a1 1 0 0 1-.3 1l-1 1a1 1 0 0 1-1 .3l-1.8-.4-1.3.7-.6 1.7a1 1 0 0 1-1 .6h-1.4a1 1 0 0 1-1-.6l-.6-1.7-1.3-.7-1.8.4a1 1 0 0 1-1-.3l-1-1a1 1 0 0 1-.3-1l.4-1.8-.7-1.3-1.7-.6a1 1 0 0 1-.6-1v-1.4a1 1 0 0 1 .6-1l1.7-.6.7-1.3-.4-1.8a1 1 0 0 1 .3-1l1-1a1 1 0 0 1 1-.3l1.8.4 1.3-.7zM12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path fill="currentColor" d="M12 4a1.25 1.25 0 0 1 1.25 1.25v5.5h5.5a1.25 1.25 0 0 1 0 2.5h-5.5v5.5a1.25 1.25 0 0 1-2.5 0v-5.5h-5.5a1.25 1.25 0 0 1 0-2.5h5.5v-5.5A1.25 1.25 0 0 1 12 4"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3m0 0L8 7m4-4 4 4M8 11H6.5A1.5 1.5 0 0 0 5 12.5v7A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path fill="currentColor" d="M9.2 3.5a1.5 1.5 0 0 0-1.3.7L7 5.5H5A2.5 2.5 0 0 0 2.5 8v9.5A2.5 2.5 0 0 0 5 20h14a2.5 2.5 0 0 0 2.5-2.5V8A2.5 2.5 0 0 0 19 5.5h-2l-.9-1.3a1.5 1.5 0 0 0-1.3-.7zM12 17a4.25 4.25 0 1 1 0-8.5 4.25 4.25 0 0 1 0 8.5m0-2a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5"/></symbol>
+  </svg>
+
+  <header class="navbar">
+    <div class="month-nav">
+      <button class="icon-btn" id="prev-month" aria-label="Poprzedni miesiąc"><svg><use href="#i-left"/></svg></button>
+      <label class="month-label">
+        <span id="month-text"></span>
+        <input type="month" id="month" aria-label="Wybierz miesiąc">
+      </label>
+      <button class="icon-btn" id="next-month" aria-label="Następny miesiąc"><svg><use href="#i-right"/></svg></button>
+    </div>
   </header>
 
   <main>
     <!-- TRASY -->
     <section class="view active" id="view-trips">
-      <button class="btn primary big" id="add-trip">+ Dodaj trasę</button>
-      <div class="list" id="trip-list"></div>
+      <div class="large-title">
+        <h1>Trasy</h1>
+        <button class="add-btn" id="add-trip" aria-label="Dodaj trasę"><svg><use href="#i-plus"/></svg></button>
+      </div>
+      <div id="trip-chips" class="mini-stats"></div>
+      <div id="trip-list"></div>
     </section>
 
     <!-- TANKOWANIA -->
     <section class="view" id="view-fuels">
-      <button class="btn primary big" id="add-fuel">+ Dodaj tankowanie</button>
-      <div class="list" id="fuel-list"></div>
+      <div class="large-title">
+        <h1>Tankowania</h1>
+        <button class="add-btn" id="add-fuel" aria-label="Dodaj tankowanie"><svg><use href="#i-plus"/></svg></button>
+      </div>
+      <div id="fuel-chips" class="mini-stats"></div>
+      <div id="fuel-list"></div>
     </section>
 
     <!-- PODSUMOWANIE -->
     <section class="view" id="view-summary">
-      <div class="cards" id="summary"></div>
-      <button class="btn primary big" id="export-csv">⬇ Eksportuj miesiąc do CSV</button>
-      <p class="hint">Plik CSV otworzysz w Excelu / Numbers. Na iPhonie pojawi się okno „Udostępnij” – możesz od razu wysłać mailem.</p>
+      <div class="large-title"><h1>Podsumowanie</h1></div>
+      <div id="summary"></div>
+      <div class="group">
+        <button class="row row-btn tint" id="export-csv">
+          <svg class="row-icon-plain"><use href="#i-share"/></svg>Eksportuj miesiąc do CSV
+        </button>
+      </div>
+      <p class="footnote">Na iPhonie otworzy się „Udostępnij” – możesz wysłać plik mailem albo zapisać w Plikach.</p>
     </section>
 
     <!-- USTAWIENIA -->
     <section class="view" id="view-settings">
-      <div class="card">
-        <h2>Spalanie służbowe</h2>
-        <label class="field">
-          <span>Norma (litry na 100 km)</span>
+      <div class="large-title"><h1>Ustawienia</h1></div>
+
+      <p class="group-header">Samochód</p>
+      <div class="group">
+        <label class="row">
+          <span class="row-label">Spalanie (l/100 km)</span>
           <input type="number" id="rate" step="0.1" min="0" inputmode="decimal">
         </label>
-        <button class="btn" id="save-rate">Zapisz normę</button>
       </div>
-      <div class="card">
-        <h2>Kopia zapasowa</h2>
-        <p class="hint">Dane siedzą tylko w tej przeglądarce na tym urządzeniu. Rób kopię regularnie – wyczyszczenie danych Safari = wszystko znika.</p>
-        <button class="btn" id="backup-export">💾 Zapisz kopię (JSON)</button>
-        <label class="btn file-btn">📂 Wczytaj kopię
+      <p class="footnote">Na tej podstawie liczę, ile litrów i złotych przepaliłeś na każdej trasie.</p>
+
+      <p class="group-header">Kategorie</p>
+      <div class="group" id="cat-list"></div>
+      <div class="group">
+        <div class="row add-cat">
+          <input type="text" id="new-cat-emoji" maxlength="4" placeholder="😎" aria-label="Emoji">
+          <input type="text" id="new-cat-name" maxlength="24" placeholder="Nowa kategoria" aria-label="Nazwa kategorii">
+          <button class="pill" id="add-cat">Dodaj</button>
+        </div>
+      </div>
+      <p class="footnote">Dotknij kategorii, żeby zmienić jej nazwę.</p>
+
+      <p class="group-header">Kopia zapasowa</p>
+      <div class="group">
+        <button class="row row-btn tint" id="backup-export">Zapisz kopię (JSON)</button>
+        <label class="row row-btn tint">Wczytaj kopię
           <input type="file" id="backup-import" accept="application/json,.json" hidden>
         </label>
-        <p class="hint" id="storage-info"></p>
       </div>
+      <p class="footnote" id="storage-info"></p>
     </section>
   </main>
 
   <nav class="tabbar">
-    <button class="tab active" data-view="view-trips">🚗<span>Trasy</span></button>
-    <button class="tab" data-view="view-fuels">⛽<span>Tankowania</span></button>
-    <button class="tab" data-view="view-summary">📊<span>Podsumowanie</span></button>
-    <button class="tab" data-view="view-settings">⚙️<span>Ustawienia</span></button>
+    <button class="tab active" data-view="view-trips"><svg><use href="#i-car"/></svg><span>Trasy</span></button>
+    <button class="tab" data-view="view-fuels"><svg><use href="#i-fuel"/></svg><span>Tankowania</span></button>
+    <button class="tab" data-view="view-summary"><svg><use href="#i-chart"/></svg><span>Podsumowanie</span></button>
+    <button class="tab" data-view="view-settings"><svg><use href="#i-gear"/></svg><span>Ustawienia</span></button>
   </nav>
 
-  <!-- FORMULARZ TRASY -->
-  <dialog id="trip-dialog">
-    <form id="trip-form" method="dialog">
-      <h2 id="trip-title">Nowa trasa</h2>
-      <label class="field"><span>Data</span><input type="date" name="date" required></label>
-      <div class="row">
-        <label class="field"><span>Licznik start (km)</span><input type="number" name="start" min="0" step="1" inputmode="numeric" required></label>
-        <label class="field"><span>Licznik koniec (km)</span><input type="number" name="end" min="0" step="1" inputmode="numeric" required></label>
+  <!-- ARKUSZ: TRASA -->
+  <dialog class="sheet" id="trip-dialog">
+    <form id="trip-form">
+      <div class="sheet-bar">
+        <button type="button" class="link" data-close>Anuluj</button>
+        <strong id="trip-title">Nowa trasa</strong>
+        <button type="submit" class="link bold">Zapisz</button>
       </div>
-      <div class="calc" id="trip-calc">— km</div>
-      <div class="field">
-        <span>Typ trasy</span>
-        <div class="segmented">
-          <label><input type="radio" name="type" value="sluzbowa" checked><span>Służbowa</span></label>
-          <label><input type="radio" name="type" value="prywatna"><span>Prywatna</span></label>
+      <div class="sheet-body">
+        <div class="hero-calc" id="trip-calc"><span class="big">— km</span><span class="sub">wpisz stany licznika</span></div>
+
+        <div class="group">
+          <label class="row"><span class="row-label">Data</span><input type="date" name="date" required></label>
+          <label class="row"><span class="row-label">Licznik start</span><input type="number" name="start" min="0" step="1" inputmode="numeric" placeholder="km" required></label>
+          <label class="row"><span class="row-label">Licznik koniec</span><input type="number" name="end" min="0" step="1" inputmode="numeric" placeholder="km" required></label>
         </div>
-      </div>
-      <label class="field"><span>Opis (klient, miasto)</span><input type="text" name="desc" placeholder="np. Kowalski Sp. z o.o., Poznań"></label>
-      <p class="error" id="trip-error"></p>
-      <div class="actions">
-        <button type="button" class="btn" data-close>Anuluj</button>
-        <button type="submit" class="btn primary">Zapisz</button>
+
+        <p class="group-header">Kategoria</p>
+        <div class="cat-picker" id="cat-picker"></div>
+
+        <div class="group">
+          <label class="row"><span class="row-label">Opis</span><input type="text" name="desc" placeholder="np. Castorama Poznań"></label>
+        </div>
+
+        <p class="error" id="trip-error"></p>
+        <div class="group" id="trip-delete-wrap">
+          <button type="button" class="row row-btn destructive" id="trip-delete">Usuń trasę</button>
+        </div>
       </div>
     </form>
   </dialog>
 
-  <!-- FORMULARZ TANKOWANIA -->
-  <dialog id="fuel-dialog">
-    <form id="fuel-form" method="dialog">
-      <h2 id="fuel-title">Nowe tankowanie</h2>
-      <label class="field"><span>Data</span><input type="date" name="date" required></label>
-      <div class="row">
-        <label class="field"><span>Litry</span><input type="number" name="liters" min="0" step="0.01" inputmode="decimal" required></label>
-        <label class="field"><span>Kwota (zł)</span><input type="number" name="amount" min="0" step="0.01" inputmode="decimal" required></label>
+  <!-- ARKUSZ: TANKOWANIE -->
+  <dialog class="sheet" id="fuel-dialog">
+    <form id="fuel-form">
+      <div class="sheet-bar">
+        <button type="button" class="link" data-close>Anuluj</button>
+        <strong id="fuel-title">Nowe tankowanie</strong>
+        <button type="submit" class="link bold">Zapisz</button>
       </div>
-      <label class="check"><input type="checkbox" name="invoice"><span>Na fakturę firmową</span></label>
-      <div class="field">
-        <span>Zdjęcie paragonu / faktury</span>
-        <label class="btn file-btn">📷 Zrób / wybierz zdjęcie
-          <input type="file" id="photo-input" accept="image/*" hidden>
-        </label>
-        <div class="photo-preview" id="photo-preview"></div>
-      </div>
-      <p class="error" id="fuel-error"></p>
-      <div class="actions">
-        <button type="button" class="btn" data-close>Anuluj</button>
-        <button type="submit" class="btn primary">Zapisz</button>
+      <div class="sheet-body">
+        <div class="hero-calc" id="fuel-calc"><span class="big">— zł/l</span><span class="sub">cena za litr</span></div>
+
+        <div class="group">
+          <label class="row"><span class="row-label">Data</span><input type="date" name="date" required></label>
+          <label class="row"><span class="row-label">Litry</span><input type="number" name="liters" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required></label>
+          <label class="row"><span class="row-label">Kwota (zł)</span><input type="number" name="amount" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required></label>
+          <label class="row">
+            <span class="row-label">Na fakturę firmową</span>
+            <span class="switch"><input type="checkbox" name="invoice"><span class="knob"></span></span>
+          </label>
+        </div>
+
+        <p class="group-header">Paragon / faktura</p>
+        <div class="group">
+          <div class="photo-preview" id="photo-preview"></div>
+          <label class="row row-btn tint">
+            <svg class="row-icon-plain"><use href="#i-camera"/></svg>Zrób lub wybierz zdjęcie
+            <input type="file" id="photo-input" accept="image/*" hidden>
+          </label>
+        </div>
+
+        <p class="error" id="fuel-error"></p>
+        <div class="group" id="fuel-delete-wrap">
+          <button type="button" class="row row-btn destructive" id="fuel-delete">Usuń tankowanie</button>
+        </div>
       </div>
     </form>
   </dialog>
 
   <!-- PODGLĄD ZDJĘCIA -->
-  <dialog id="photo-dialog" class="photo-dialog">
+  <dialog class="photo-dialog" id="photo-dialog">
     <img id="photo-full" alt="Paragon">
-    <button class="btn big" data-close>Zamknij</button>
+    <button class="pill wide" data-close>Gotowe</button>
   </dialog>
 
   <script src="app.js"></script>

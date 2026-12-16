@@ -3,16 +3,35 @@
 /* ============ Dane / localStorage ============ */
 const KEY = 'trackerPaliwa.v1';
 const DEFAULT_RATE = 6.5;
+const COLORS = ['#ff9f0a', '#ff453a', '#bf5af2', '#64d2ff', '#30d158', '#ffd60a', '#ff375f', '#5e5ce6', '#ac8e68'];
+const DEFAULT_CATS = [
+  { id: 'zakupy', name: 'Zakupy', emoji: '🛒', color: '#ff9f0a' },
+  { id: 'jula', name: 'Jula', emoji: '🔧', color: '#ff453a' },
+  { id: 'vibing', name: 'Vibing', emoji: '🎧', color: '#bf5af2' },
+  { id: 'wyjazdy', name: 'Wyjazdy', emoji: '🧳', color: '#64d2ff' },
+  { id: 'inne', name: 'Inne', emoji: '📍', color: '#8e8e93' },
+];
+
+function normalize(d) {
+  d = d || {};
+  const out = {
+    trips: Array.isArray(d.trips) ? d.trips : [],
+    fuels: Array.isArray(d.fuels) ? d.fuels : [],
+    categories: Array.isArray(d.categories) && d.categories.length ? d.categories : DEFAULT_CATS.map((c) => ({ ...c })),
+    settings: Object.assign({ rate: DEFAULT_RATE }, d.settings),
+  };
+  if (!out.categories.some((c) => c.id === 'inne')) out.categories.push({ ...DEFAULT_CATS[4] });
+  // migracja ze starej wersji (służbowa/prywatna) -> kategoria "Inne"
+  out.trips.forEach((t) => {
+    if (!t.category || !out.categories.some((c) => c.id === t.category)) t.category = 'inne';
+    delete t.type;
+  });
+  return out;
+}
 
 function load() {
-  try {
-    const d = JSON.parse(localStorage.getItem(KEY));
-    if (d && Array.isArray(d.trips) && Array.isArray(d.fuels)) {
-      d.settings = Object.assign({ rate: DEFAULT_RATE }, d.settings);
-      return d;
-    }
-  } catch (e) { /* uszkodzone dane – start od zera */ }
-  return { trips: [], fuels: [], settings: { rate: DEFAULT_RATE } };
+  try { return normalize(JSON.parse(localStorage.getItem(KEY))); }
+  catch (e) { return normalize(null); }
 }
 
 let db = load();
@@ -23,7 +42,7 @@ function save() {
     return true;
   } catch (e) {
     alert('Brak miejsca w pamięci przeglądarki! Zrób kopię zapasową i usuń stare zdjęcia paragonów.');
-    db = load(); // cofnij zmianę, której nie dało się zapisać
+    db = load();
     return false;
   }
 }
@@ -34,27 +53,53 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const $ = (s) => document.querySelector(s);
 const pad = (n) => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const thisMonth = () => today().slice(0, 7);
 const num = (v) => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
 const fmt = (n, d = 1) => n.toLocaleString('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtDate = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y}`; };
+const dayLabel = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (iso === today()) return 'Dzisiaj';
+  const yest = new Date(); yest.setDate(yest.getDate() - 1);
+  if (dt.toDateString() === yest.toDateString()) return 'Wczoraj';
+  const s = dt.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+  return s[0].toUpperCase() + s.slice(1);
+};
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tripKm = (t) => Math.max(0, t.end - t.start);
 const litersFor = (km) => km * db.settings.rate / 100;
+const cat = (id) => db.categories.find((c) => c.id === id) || db.categories.find((c) => c.id === 'inne');
 const monthName = (ym) => {
   const [y, m] = ym.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
 };
+const shiftMonth = (ym, delta) => {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+};
+
+const MONTH_LOC = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
 
 const monthEl = $('#month');
-monthEl.value = thisMonth();
-const currentMonth = () => monthEl.value || thisMonth();
+monthEl.value = today().slice(0, 7);
+const currentMonth = () => monthEl.value || today().slice(0, 7);
+const setMonth = (ym) => { monthEl.value = ym; render(); };
 
 const inMonth = (arr, ym) => arr
   .filter((x) => x.date.startsWith(ym))
   .sort((a, b) => b.date.localeCompare(a.date) || (b.start ?? 0) - (a.start ?? 0));
 
-/* ============ Zakładki ============ */
+/* Średnia cena za litr: z tankowań w miesiącu, a jak brak – ze wszystkich */
+function pricePerLiter(ym) {
+  const avg = (list) => {
+    const l = list.reduce((s, f) => s + f.liters, 0);
+    return l > 0 ? list.reduce((s, f) => s + f.amount, 0) / l : null;
+  };
+  return avg(inMonth(db.fuels, ym)) ?? avg(db.fuels);
+}
+
+/* ============ Nawigacja ============ */
 document.querySelectorAll('.tab').forEach((tab) => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
@@ -63,26 +108,52 @@ document.querySelectorAll('.tab').forEach((tab) => {
   });
 });
 monthEl.addEventListener('change', render);
+$('#prev-month').addEventListener('click', () => setMonth(shiftMonth(currentMonth(), -1)));
+$('#next-month').addEventListener('click', () => setMonth(shiftMonth(currentMonth(), 1)));
 
-/* Zamknięcie dialogów przyciskiem "Anuluj"/"Zamknij" */
 document.querySelectorAll('[data-close]').forEach((b) =>
   b.addEventListener('click', () => b.closest('dialog').close()));
+// zamknięcie arkusza tapnięciem w tło
+document.querySelectorAll('dialog').forEach((d) =>
+  d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
 
 /* ============ TRASY ============ */
 const tripDialog = $('#trip-dialog');
 const tripForm = $('#trip-form');
 let editingTripId = null;
+let selectedCat = 'zakupy';
+
+function renderCatPicker() {
+  $('#cat-picker').innerHTML = db.categories.map((c) => `
+    <button type="button" class="cat-chip ${c.id === selectedCat ? 'sel' : ''}" style="--c:${c.color}" data-cat="${c.id}">
+      <span class="em">${esc(c.emoji)}</span><span>${esc(c.name)}</span>
+    </button>`).join('');
+}
+$('#cat-picker').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cat]');
+  if (!b) return;
+  selectedCat = b.dataset.cat;
+  renderCatPicker();
+  updateTripCalc();
+});
 
 function updateTripCalc() {
+  const box = $('#trip-calc');
   const s = num(tripForm.start.value), e = num(tripForm.end.value);
-  const km = e - s;
-  const type = tripForm.type.value;
-  let txt = '— km';
-  if (tripForm.start.value && tripForm.end.value) {
-    txt = km >= 0 ? `${fmt(km, 0)} km` : 'Koniec mniejszy niż start!';
-    if (km > 0 && type === 'sluzbowa') txt += ` · ${fmt(litersFor(km), 2)} l`;
+  box.classList.remove('bad');
+  if (!tripForm.start.value || !tripForm.end.value) {
+    box.innerHTML = '<span class="big">— km</span><span class="sub">wpisz stany licznika</span>';
+    return;
   }
-  $('#trip-calc').textContent = txt;
+  const km = e - s;
+  if (km < 0) {
+    box.classList.add('bad');
+    box.innerHTML = '<span class="big">Błąd</span><span class="sub">koniec mniejszy niż start</span>';
+    return;
+  }
+  const l = litersFor(km), p = pricePerLiter(tripForm.date.value.slice(0, 7) || currentMonth());
+  box.innerHTML = `<span class="big">${fmt(km, 0)} km</span>
+    <span class="sub">≈ ${fmt(l, 2)} l${p ? ` · ≈ ${fmt(l * p, 2)} zł` : ''}</span>`;
 }
 ['input', 'change'].forEach((ev) => tripForm.addEventListener(ev, updateTripCalc));
 
@@ -90,19 +161,21 @@ function openTrip(trip) {
   editingTripId = trip ? trip.id : null;
   $('#trip-title').textContent = trip ? 'Edytuj trasę' : 'Nowa trasa';
   $('#trip-error').textContent = '';
+  $('#trip-delete-wrap').hidden = !trip;
   tripForm.reset();
   if (trip) {
     tripForm.date.value = trip.date;
     tripForm.start.value = trip.start;
     tripForm.end.value = trip.end;
-    tripForm.type.value = trip.type;
     tripForm.desc.value = trip.desc;
+    selectedCat = trip.category;
   } else {
     tripForm.date.value = today();
-    // podpowiedź: start = najwyższy stan licznika z dotychczasowych tras
     const lastEnd = db.trips.reduce((m, t) => Math.max(m, t.end), 0);
     if (lastEnd) tripForm.start.value = lastEnd;
+    if (!db.categories.some((c) => c.id === selectedCat)) selectedCat = db.categories[0].id;
   }
+  renderCatPicker();
   updateTripCalc();
   tripDialog.showModal();
 }
@@ -110,16 +183,13 @@ function openTrip(trip) {
 tripForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const start = num(tripForm.start.value), end = num(tripForm.end.value);
-  if (!tripForm.date.value) return ($('#trip-error').textContent = 'Podaj datę.');
-  if (end <= start) return ($('#trip-error').textContent = 'Stan końcowy musi być większy niż startowy.');
+  const err = (m) => { $('#trip-error').textContent = m; };
+  if (!tripForm.date.value) return err('Podaj datę.');
+  if (!tripForm.start.value || !tripForm.end.value) return err('Podaj oba stany licznika.');
+  if (end <= start) return err('Stan końcowy musi być większy niż startowy.');
   const clash = db.trips.find((t) => t.id !== editingTripId && start < t.end && end > t.start);
-  if (clash && !confirm(`Uwaga: zakres licznika ${start}–${end} nachodzi na trasę z ${fmtDate(clash.date)} (${clash.start}–${clash.end}). Te same kilometry policzysz dwa razy. Zapisać mimo to?`)) return;
-  const data = {
-    date: tripForm.date.value,
-    start, end,
-    type: tripForm.type.value,
-    desc: tripForm.desc.value.trim(),
-  };
+  if (clash && !confirm(`Zakres ${start}–${end} nachodzi na trasę z ${fmtDate(clash.date)} (${clash.start}–${clash.end}). Te same km policzysz dwa razy. Zapisać mimo to?`)) return;
+  const data = { date: tripForm.date.value, start, end, category: selectedCat, desc: tripForm.desc.value.trim() };
   if (editingTripId) Object.assign(db.trips.find((t) => t.id === editingTripId), data);
   else db.trips.push({ id: uid(), ...data });
   if (save()) {
@@ -129,54 +199,86 @@ tripForm.addEventListener('submit', (e) => {
   }
 });
 
+$('#trip-delete').addEventListener('click', () => {
+  if (!confirm('Usunąć tę trasę?')) return;
+  db.trips = db.trips.filter((t) => t.id !== editingTripId);
+  save(); tripDialog.close(); render();
+});
 $('#add-trip').addEventListener('click', () => openTrip(null));
 
-function renderTrips() {
-  const list = inMonth(db.trips, currentMonth());
-  const el = $('#trip-list');
-  if (!list.length) { el.innerHTML = `<div class="empty">Brak tras w miesiącu: ${monthName(currentMonth())}</div>`; return; }
-  el.innerHTML = list.map((t) => {
-    const km = tripKm(t);
-    const biz = t.type === 'sluzbowa';
-    return `<div class="item">
-      <div class="main">
-        <div class="title">${fmt(km, 0)} km
-          <span class="tag ${biz ? 'biz' : 'priv'}">${biz ? 'SŁUŻBOWA' : 'PRYWATNA'}</span></div>
-        <div class="meta">${fmtDate(t.date)} · licznik ${t.start} → ${t.end}${biz ? ` · ${fmt(litersFor(km), 2)} l` : ''}</div>
-        ${t.desc ? `<div class="meta">${esc(t.desc)}</div>` : ''}
-      </div>
-      <div class="buttons">
-        <button class="btn small" data-edit-trip="${t.id}">✏️ Edytuj</button>
-        <button class="btn small danger" data-del-trip="${t.id}">🗑 Usuń</button>
-      </div>
-    </div>`;
-  }).join('');
+const CHEV = '<svg class="chev"><use href="#i-right"/></svg>';
+
+function groupByDay(list, rowFn) {
+  let html = '', day = null;
+  list.forEach((x, i) => {
+    if (x.date !== day) {
+      if (day !== null) html += '</div>';
+      day = x.date;
+      html += `<p class="section-date">${dayLabel(day)}</p><div class="group">`;
+    }
+    html += rowFn(x);
+    if (i === list.length - 1) html += '</div>';
+  });
+  return html;
 }
 
-$('#trip-list').addEventListener('click', (e) => {
-  const ed = e.target.closest('[data-edit-trip]');
-  const del = e.target.closest('[data-del-trip]');
-  if (ed) openTrip(db.trips.find((t) => t.id === ed.dataset.editTrip));
-  if (del && confirm('Na pewno usunąć tę trasę?')) {
-    db.trips = db.trips.filter((t) => t.id !== del.dataset.delTrip);
-    save(); render();
+function emptyState(emoji, title, text) {
+  return `<div class="empty"><span class="em">${emoji}</span><strong>${title}</strong>${text}</div>`;
+}
+
+function renderTrips() {
+  const ym = currentMonth();
+  const list = inMonth(db.trips, ym);
+  const km = list.reduce((s, t) => s + tripKm(t), 0);
+  const p = pricePerLiter(ym);
+  $('#trip-chips').innerHTML = list.length ? `
+    <div class="mini"><div class="l">Kilometry</div><div class="v">${fmt(km, 0)} km</div></div>
+    <div class="mini"><div class="l">Spalone</div><div class="v">${fmt(litersFor(km), 1)} l</div></div>
+    ${p ? `<div class="mini"><div class="l">Koszt</div><div class="v">${fmt(litersFor(km) * p, 0)} zł</div></div>` : ''}
+    <div class="mini"><div class="l">Tras</div><div class="v">${list.length}</div></div>` : '';
+  if (!list.length) {
+    $('#trip-list').innerHTML = emptyState('🚗', 'Brak tras', `w miesiącu: ${monthName(ym)}.<br>Dotknij <b>+</b>, żeby dodać.`);
+    return;
   }
+  $('#trip-list').innerHTML = groupByDay(list, (t) => {
+    const c = cat(t.category), k = tripKm(t), l = litersFor(k);
+    return `<div class="row has-icon tap" data-trip="${t.id}">
+      <div class="badge" style="background:${c.color}">${esc(c.emoji)}</div>
+      <div class="row-main">
+        <div class="row-title">${esc(t.desc || c.name)}</div>
+        <div class="row-sub">${esc(c.name)} · ${t.start} → ${t.end}</div>
+      </div>
+      <div class="row-value"><div class="v">${fmt(k, 0)} km</div><div class="s">${fmt(l, 1)} l${p ? ` · ${fmt(l * p, 0)} zł` : ''}</div></div>
+      ${CHEV}
+    </div>`;
+  });
+}
+$('#trip-list').addEventListener('click', (e) => {
+  const r = e.target.closest('[data-trip]');
+  if (r) openTrip(db.trips.find((t) => t.id === r.dataset.trip));
 });
 
 /* ============ TANKOWANIA ============ */
 const fuelDialog = $('#fuel-dialog');
 const fuelForm = $('#fuel-form');
 let editingFuelId = null;
-let pendingPhoto = null; // dataURL miniatury albo null
+let pendingPhoto = null;
 
 function showPhotoPreview() {
   const box = $('#photo-preview');
-  if (!pendingPhoto) { box.innerHTML = '<span class="hint">Brak zdjęcia</span>'; return; }
-  box.innerHTML = `<img src="${pendingPhoto}" alt="Miniatura"><button type="button" class="btn small danger" id="photo-remove">Usuń zdjęcie</button>`;
+  if (!pendingPhoto) { box.innerHTML = ''; return; }
+  box.innerHTML = `<img src="${pendingPhoto}" alt="Miniatura" id="photo-thumb"><span class="row-main">Zdjęcie dodane</span>
+    <button type="button" class="link" id="photo-remove">Usuń</button>`;
   $('#photo-remove').addEventListener('click', () => { pendingPhoto = null; showPhotoPreview(); });
+  $('#photo-thumb').addEventListener('click', () => openPhoto(pendingPhoto));
 }
 
-/* Zmniejsza zdjęcie do miniatury JPEG (dłuższy bok max 1000 px), żeby nie zapchać localStorage */
+function openPhoto(src) {
+  $('#photo-full').src = src;
+  $('#photo-dialog').showModal();
+}
+
+/* Zmniejsza zdjęcie do JPEG (dłuższy bok max 1000 px), żeby nie zapchać pamięci */
 function makeThumbnail(file, maxSide = 1000, quality = 0.6) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -199,19 +301,24 @@ $('#photo-input').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  try {
-    $('#photo-preview').innerHTML = '<span class="hint">Przetwarzam…</span>';
-    pendingPhoto = await makeThumbnail(file);
-  } catch (err) {
-    alert(err.message);
-  }
+  try { pendingPhoto = await makeThumbnail(file); }
+  catch (err) { alert(err.message); }
   showPhotoPreview();
 });
+
+function updateFuelCalc() {
+  const l = num(fuelForm.liters.value), a = num(fuelForm.amount.value);
+  $('#fuel-calc').innerHTML = l > 0 && a > 0
+    ? `<span class="big">${fmt(a / l, 2)} zł/l</span><span class="sub">cena za litr</span>`
+    : '<span class="big">— zł/l</span><span class="sub">cena za litr</span>';
+}
+fuelForm.addEventListener('input', updateFuelCalc);
 
 function openFuel(fuel) {
   editingFuelId = fuel ? fuel.id : null;
   $('#fuel-title').textContent = fuel ? 'Edytuj tankowanie' : 'Nowe tankowanie';
   $('#fuel-error').textContent = '';
+  $('#fuel-delete-wrap').hidden = !fuel;
   fuelForm.reset();
   if (fuel) {
     fuelForm.date.value = fuel.date;
@@ -221,24 +328,20 @@ function openFuel(fuel) {
     pendingPhoto = fuel.photo || null;
   } else {
     fuelForm.date.value = today();
-    fuelForm.invoice.checked = true;
     pendingPhoto = null;
   }
   showPhotoPreview();
+  updateFuelCalc();
   fuelDialog.showModal();
 }
 
 fuelForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const liters = num(fuelForm.liters.value), amount = num(fuelForm.amount.value);
-  if (!fuelForm.date.value) return ($('#fuel-error').textContent = 'Podaj datę.');
-  if (liters <= 0) return ($('#fuel-error').textContent = 'Podaj liczbę litrów większą od zera.');
-  const data = {
-    date: fuelForm.date.value,
-    liters, amount,
-    invoice: fuelForm.invoice.checked,
-    photo: pendingPhoto,
-  };
+  const err = (m) => { $('#fuel-error').textContent = m; };
+  if (!fuelForm.date.value) return err('Podaj datę.');
+  if (liters <= 0) return err('Podaj liczbę litrów większą od zera.');
+  const data = { date: fuelForm.date.value, liters, amount, invoice: fuelForm.invoice.checked, photo: pendingPhoto };
   if (editingFuelId) Object.assign(db.fuels.find((f) => f.id === editingFuelId), data);
   else db.fuels.push({ id: uid(), ...data });
   if (save()) {
@@ -248,76 +351,91 @@ fuelForm.addEventListener('submit', (e) => {
   }
 });
 
+$('#fuel-delete').addEventListener('click', () => {
+  if (!confirm('Usunąć to tankowanie (razem ze zdjęciem)?')) return;
+  db.fuels = db.fuels.filter((f) => f.id !== editingFuelId);
+  save(); fuelDialog.close(); render();
+});
 $('#add-fuel').addEventListener('click', () => openFuel(null));
 
 function renderFuels() {
-  const list = inMonth(db.fuels, currentMonth());
-  const el = $('#fuel-list');
-  if (!list.length) { el.innerHTML = `<div class="empty">Brak tankowań w miesiącu: ${monthName(currentMonth())}</div>`; return; }
-  el.innerHTML = list.map((f) => `<div class="item">
-      <div class="main">
-        <div class="title">${fmt(f.liters, 2)} l · ${fmt(f.amount, 2)} zł
-          ${f.invoice ? '<span class="tag inv">FAKTURA</span>' : ''}</div>
-        <div class="meta">${fmtDate(f.date)}${f.liters ? ` · ${fmt(f.amount / f.liters, 2)} zł/l` : ''}</div>
+  const ym = currentMonth();
+  const list = inMonth(db.fuels, ym);
+  const L = list.reduce((s, f) => s + f.liters, 0), A = list.reduce((s, f) => s + f.amount, 0);
+  $('#fuel-chips').innerHTML = list.length ? `
+    <div class="mini"><div class="l">Zatankowano</div><div class="v">${fmt(L, 1)} l</div></div>
+    <div class="mini"><div class="l">Wydano</div><div class="v">${fmt(A, 0)} zł</div></div>
+    <div class="mini"><div class="l">Śr. cena</div><div class="v">${fmt(A / L, 2)} zł/l</div></div>` : '';
+  if (!list.length) {
+    $('#fuel-list').innerHTML = emptyState('⛽', 'Brak tankowań', `w miesiącu: ${monthName(ym)}.<br>Dotknij <b>+</b>, żeby dodać.`);
+    return;
+  }
+  $('#fuel-list').innerHTML = groupByDay(list, (f) => `
+    <div class="row has-icon tap" data-fuel="${f.id}">
+      ${f.photo ? `<img class="thumb" src="${f.photo}" alt="">` : '<div class="badge" style="background:#30d158"><svg><use href="#i-fuel"/></svg></div>'}
+      <div class="row-main">
+        <div class="row-title">${fmt(f.liters, 2)} l${f.invoice ? '<span class="tag">FAKTURA</span>' : ''}</div>
+        <div class="row-sub">${f.liters ? `${fmt(f.amount / f.liters, 2)} zł/l` : ''}</div>
       </div>
-      ${f.photo ? `<img class="thumb" src="${f.photo}" alt="Paragon" data-photo="${f.id}">` : '<span></span>'}
-      <div class="buttons">
-        <button class="btn small" data-edit-fuel="${f.id}">✏️ Edytuj</button>
-        <button class="btn small danger" data-del-fuel="${f.id}">🗑 Usuń</button>
-      </div>
-    </div>`).join('');
+      <div class="row-value"><div class="v">${fmt(f.amount, 2)} zł</div></div>
+      ${CHEV}
+    </div>`);
 }
-
 $('#fuel-list').addEventListener('click', (e) => {
-  const ed = e.target.closest('[data-edit-fuel]');
-  const del = e.target.closest('[data-del-fuel]');
-  const ph = e.target.closest('[data-photo]');
-  if (ed) openFuel(db.fuels.find((f) => f.id === ed.dataset.editFuel));
-  if (del && confirm('Na pewno usunąć to tankowanie (razem ze zdjęciem)?')) {
-    db.fuels = db.fuels.filter((f) => f.id !== del.dataset.delFuel);
-    save(); render();
-  }
-  if (ph) {
-    $('#photo-full').src = db.fuels.find((f) => f.id === ph.dataset.photo).photo;
-    $('#photo-dialog').showModal();
-  }
+  const r = e.target.closest('[data-fuel]');
+  if (r) openFuel(db.fuels.find((f) => f.id === r.dataset.fuel));
 });
 
 /* ============ PODSUMOWANIE ============ */
 function summary(ym) {
   const trips = inMonth(db.trips, ym);
   const fuels = inMonth(db.fuels, ym);
-  const kmBiz = trips.filter((t) => t.type === 'sluzbowa').reduce((s, t) => s + tripKm(t), 0);
-  const kmPriv = trips.filter((t) => t.type === 'prywatna').reduce((s, t) => s + tripKm(t), 0);
-  const due = litersFor(kmBiz);
+  const price = pricePerLiter(ym);
+  const km = trips.reduce((s, t) => s + tripKm(t), 0);
+  const byCat = db.categories.map((c) => {
+    const k = trips.filter((t) => t.category === c.id).reduce((s, t) => s + tripKm(t), 0);
+    return { c, km: k, liters: litersFor(k), cost: price ? litersFor(k) * price : null,
+      count: trips.filter((t) => t.category === c.id).length };
+  }).filter((x) => x.count).sort((a, b) => b.km - a.km);
+  const fuelL = fuels.reduce((s, f) => s + f.liters, 0);
+  const fuelA = fuels.reduce((s, f) => s + f.amount, 0);
   const inv = fuels.filter((f) => f.invoice);
-  const invLiters = inv.reduce((s, f) => s + f.liters, 0);
-  const invAmount = inv.reduce((s, f) => s + f.amount, 0);
-  const allLiters = fuels.reduce((s, f) => s + f.liters, 0);
-  const allAmount = fuels.reduce((s, f) => s + f.amount, 0);
-  return { trips, fuels, kmBiz, kmPriv, due, invLiters, invAmount, allLiters, allAmount, diff: due - invLiters };
+  return {
+    trips, fuels, price, km, byCat,
+    liters: litersFor(km), cost: price ? litersFor(km) * price : null,
+    fuelL, fuelA,
+    invL: inv.reduce((s, f) => s + f.liters, 0), invA: inv.reduce((s, f) => s + f.amount, 0),
+  };
 }
 
 function renderSummary() {
   const ym = currentMonth();
   const s = summary(ym);
-  const diffCls = s.diff >= 0 ? 'plus' : 'minus';
-  const diffTxt = s.diff >= 0
-    ? 'Na plusie – zatankowałeś na firmę mniej, niż Ci się należy.'
-    : 'Na minusie – zatankowałeś na firmę więcej, niż wynika ze służbowych km.';
+  const maxKm = Math.max(1, ...s.byCat.map((x) => x.km));
   $('#summary').innerHTML = `
-    <div class="card wide"><div class="label">Miesiąc</div><div class="value" style="font-size:22px">${monthName(ym)}</div>
-      <div class="sub">Norma: ${fmt(db.settings.rate, 1)} l/100 km</div></div>
-    <div class="card"><div class="label">Km służbowe</div><div class="value">${fmt(s.kmBiz, 0)}</div></div>
-    <div class="card"><div class="label">Km prywatne</div><div class="value">${fmt(s.kmPriv, 0)}</div></div>
-    <div class="card"><div class="label">Należy się na firmę</div><div class="value">${fmt(s.due, 2)} l</div></div>
-    <div class="card"><div class="label">Zatankowano na fakturę</div><div class="value">${fmt(s.invLiters, 2)} l</div>
-      <div class="sub">${fmt(s.invAmount, 2)} zł</div></div>
-    <div class="card wide"><div class="label">Różnica (należne − na fakturę)</div>
-      <div class="value ${diffCls}">${s.diff >= 0 ? '+' : ''}${fmt(s.diff, 2)} l</div>
-      <div class="sub">${diffTxt}</div></div>
-    <div class="card wide"><div class="label">Wszystkie tankowania (z prywatnymi)</div>
-      <div class="value" style="font-size:22px">${fmt(s.allLiters, 2)} l · ${fmt(s.allAmount, 2)} zł</div></div>`;
+    <div class="hero">
+      <div class="l">Przejechane w ${MONTH_LOC[Number(ym.slice(5, 7)) - 1]}</div>
+      <div class="v">${fmt(s.km, 0)} km</div>
+      <div class="s">≈ ${fmt(s.liters, 1)} l paliwa${s.cost != null ? ` · ≈ ${fmt(s.cost, 2)} zł` : ''}</div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="l">⛽ Zatankowano</div><div class="v">${fmt(s.fuelL, 1)} l</div><div class="s">${fmt(s.fuelA, 2)} zł</div></div>
+      <div class="tile"><div class="l">💸 Śr. cena</div><div class="v">${s.price ? fmt(s.price, 2) : '—'}</div><div class="s">zł za litr</div></div>
+      <div class="tile"><div class="l">🧾 Na fakturę</div><div class="v">${fmt(s.invL, 1)} l</div><div class="s">${fmt(s.invA, 2)} zł</div></div>
+      <div class="tile"><div class="l">🚗 Tras</div><div class="v">${s.trips.length}</div><div class="s">spalanie ${fmt(db.settings.rate, 1)} l/100</div></div>
+    </div>
+    <p class="group-header">Według kategorii</p>
+    ${s.byCat.length ? `<div class="group">${s.byCat.map((x) => `
+      <div class="row has-icon">
+        <div class="badge" style="background:${x.c.color}">${esc(x.c.emoji)}</div>
+        <div class="row-main">
+          <div class="row-title">${esc(x.c.name)}</div>
+          <div class="row-sub">${x.count} ${x.count === 1 ? 'trasa' : x.count < 5 ? 'trasy' : 'tras'} · ${fmt(x.liters, 1)} l</div>
+          <div class="cat-bar"><span style="width:${x.km / maxKm * 100}%;background:${x.c.color}"></span></div>
+        </div>
+        <div class="row-value"><div class="v">${fmt(x.km, 0)} km</div><div class="s">${x.cost != null ? `${fmt(x.cost, 2)} zł` : '—'}</div></div>
+      </div>`).join('')}</div>` : '<div class="group"><div class="row" style="color:var(--label-2)">Brak tras w tym miesiącu</div></div>'}
+    ${s.price ? '' : '<p class="footnote">Dodaj tankowanie, żeby policzyć koszt w złotówkach.</p>'}`;
 }
 
 /* ============ CSV ============ */
@@ -325,42 +443,43 @@ function csvCell(v) {
   const s = String(v ?? '');
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
-const csvNum = (n, d = 2) => n.toFixed(d).replace('.', ','); // polski Excel: przecinek dziesiętny
+const csvNum = (n, d = 2) => (n == null ? '' : n.toFixed(d).replace('.', ','));
 
 function buildCsv(ym) {
   const s = summary(ym);
   const rows = [];
-  rows.push([`Rozliczenie paliwa – ${monthName(ym)}`]);
-  rows.push([`Norma spalania: ${csvNum(db.settings.rate, 1)} l/100 km`]);
+  rows.push([`Paliwo – ${monthName(ym)}`]);
+  rows.push([`Spalanie: ${csvNum(db.settings.rate, 1)} l/100 km`, `Średnia cena: ${s.price ? csvNum(s.price) + ' zł/l' : 'brak'}`]);
   rows.push([]);
   rows.push(['TRASY']);
-  rows.push(['Data', 'Licznik start', 'Licznik koniec', 'Km', 'Typ', 'Opis', 'Litry (służbowe)']);
+  rows.push(['Data', 'Kategoria', 'Opis', 'Licznik start', 'Licznik koniec', 'Km', 'Litry', 'Koszt (zł)']);
   [...s.trips].reverse().forEach((t) => {
-    const km = tripKm(t);
-    rows.push([fmtDate(t.date), t.start, t.end, km, t.type === 'sluzbowa' ? 'Służbowa' : 'Prywatna', t.desc,
-      t.type === 'sluzbowa' ? csvNum(litersFor(km)) : '']);
+    const k = tripKm(t), l = litersFor(k);
+    rows.push([fmtDate(t.date), cat(t.category).name, t.desc, t.start, t.end, k, csvNum(l), csvNum(s.price ? l * s.price : null)]);
   });
   rows.push([]);
   rows.push(['TANKOWANIA']);
-  rows.push(['Data', 'Litry', 'Kwota (zł)', 'Na fakturę firmową', 'Zdjęcie']);
+  rows.push(['Data', 'Litry', 'Kwota (zł)', 'Cena za litr', 'Na fakturę', 'Zdjęcie']);
   [...s.fuels].reverse().forEach((f) => {
-    rows.push([fmtDate(f.date), csvNum(f.liters), csvNum(f.amount), f.invoice ? 'TAK' : 'NIE', f.photo ? 'tak' : 'brak']);
+    rows.push([fmtDate(f.date), csvNum(f.liters), csvNum(f.amount), csvNum(f.liters ? f.amount / f.liters : null),
+      f.invoice ? 'TAK' : 'NIE', f.photo ? 'tak' : 'brak']);
   });
   rows.push([]);
-  rows.push(['PODSUMOWANIE']);
-  rows.push(['Km służbowe', s.kmBiz]);
-  rows.push(['Km prywatne', s.kmPriv]);
-  rows.push(['Litry należne na firmę', csvNum(s.due)]);
-  rows.push(['Litry zatankowane na fakturę', csvNum(s.invLiters)]);
-  rows.push(['Kwota na fakturę (zł)', csvNum(s.invAmount)]);
-  rows.push(['Różnica (należne − na fakturę) [l]', csvNum(s.diff)]);
+  rows.push(['WEDŁUG KATEGORII']);
+  rows.push(['Kategoria', 'Tras', 'Km', 'Litry', 'Koszt (zł)']);
+  s.byCat.forEach((x) => rows.push([x.c.name, x.count, x.km, csvNum(x.liters), csvNum(x.cost)]));
+  rows.push(['RAZEM', s.trips.length, s.km, csvNum(s.liters), csvNum(s.cost)]);
+  rows.push([]);
+  rows.push(['Zatankowano (l)', csvNum(s.fuelL)]);
+  rows.push(['Wydano na paliwo (zł)', csvNum(s.fuelA)]);
+  rows.push(['W tym na fakturę (l)', csvNum(s.invL)]);
+  rows.push(['W tym na fakturę (zł)', csvNum(s.invA)]);
   return '\uFEFF' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n');
 }
 
 async function shareOrDownload(content, filename, mime) {
   const blob = new Blob([content], { type: mime });
   const file = new File([blob], filename, { type: mime });
-  // iPhone/iPad: arkusz "Udostępnij" (Mail, WhatsApp, Pliki…)
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: filename }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
@@ -378,12 +497,54 @@ $('#export-csv').addEventListener('click', () => {
   shareOrDownload(buildCsv(ym), `paliwo-${ym}.csv`, 'text/csv;charset=utf-8');
 });
 
-/* ============ USTAWIENIA / KOPIA ============ */
-$('#save-rate').addEventListener('click', () => {
+/* ============ USTAWIENIA ============ */
+$('#rate').addEventListener('change', () => {
   const r = num($('#rate').value);
-  if (r <= 0) return alert('Podaj normę większą od zera.');
+  if (r <= 0) { alert('Podaj spalanie większe od zera.'); $('#rate').value = db.settings.rate; return; }
   db.settings.rate = r;
-  if (save()) { render(); alert('Zapisano normę: ' + fmt(r, 1) + ' l/100 km'); }
+  if (save()) render();
+});
+
+function renderCategories() {
+  $('#cat-list').innerHTML = db.categories.map((c) => {
+    const n = db.trips.filter((t) => t.category === c.id).length;
+    return `<div class="row has-icon tap" data-cat-edit="${c.id}">
+      <div class="badge" style="background:${c.color}">${esc(c.emoji)}</div>
+      <div class="row-main"><div class="row-title">${esc(c.name)}</div><div class="row-sub">${n} ${n === 1 ? 'trasa' : 'tras'}</div></div>
+      ${c.id === 'inne' ? '' : `<button class="del-x" data-cat-del="${c.id}">Usuń</button>`}
+    </div>`;
+  }).join('');
+}
+
+$('#cat-list').addEventListener('click', (e) => {
+  const del = e.target.closest('[data-cat-del]');
+  if (del) {
+    e.stopPropagation();
+    const c = cat(del.dataset.catDel);
+    const n = db.trips.filter((t) => t.category === c.id).length;
+    if (!confirm(`Usunąć kategorię „${c.name}”?${n ? ` ${n} tras trafi do „Inne”.` : ''}`)) return;
+    db.trips.forEach((t) => { if (t.category === c.id) t.category = 'inne'; });
+    db.categories = db.categories.filter((x) => x.id !== c.id);
+    save(); render();
+    return;
+  }
+  const ed = e.target.closest('[data-cat-edit]');
+  if (ed) {
+    const c = cat(ed.dataset.catEdit);
+    const name = prompt('Nowa nazwa kategorii:', c.name);
+    if (name && name.trim()) { c.name = name.trim().slice(0, 24); save(); render(); }
+  }
+});
+
+$('#add-cat').addEventListener('click', () => {
+  const name = $('#new-cat-name').value.trim();
+  if (!name) return $('#new-cat-name').focus();
+  const emoji = $('#new-cat-emoji').value.trim() || '🚘';
+  const used = db.categories.map((c) => c.color);
+  const color = COLORS.find((c) => !used.includes(c)) || COLORS[db.categories.length % COLORS.length];
+  db.categories.splice(db.categories.length - 1, 0, { id: uid(), name: name.slice(0, 24), emoji, color });
+  $('#new-cat-name').value = ''; $('#new-cat-emoji').value = '';
+  save(); render();
 });
 
 $('#backup-export').addEventListener('click', () => {
@@ -399,7 +560,7 @@ $('#backup-import').addEventListener('change', async (e) => {
     if (!Array.isArray(d.trips) || !Array.isArray(d.fuels)) throw new Error();
     if (!confirm(`Wczytać kopię? (${d.trips.length} tras, ${d.fuels.length} tankowań). Obecne dane zostaną ZASTĄPIONE.`)) return;
     const backup = db;
-    db = { trips: d.trips, fuels: d.fuels, settings: Object.assign({ rate: DEFAULT_RATE }, d.settings) };
+    db = normalize(d);
     if (!save()) db = backup;
     render();
   } catch {
@@ -408,13 +569,15 @@ $('#backup-import').addEventListener('change', async (e) => {
 });
 
 function renderSettings() {
-  $('#rate').value = db.settings.rate;
+  if (document.activeElement !== $('#rate')) $('#rate').value = db.settings.rate;
+  renderCategories();
   const kb = Math.round((localStorage.getItem(KEY) || '').length * 2 / 1024);
-  $('#storage-info').textContent = `Zajęte miejsce: ok. ${kb} KB (limit przeglądarki to zwykle ok. 5 MB). Zdjęcia zajmują najwięcej.`;
+  $('#storage-info').textContent = `Zajęte: ok. ${kb} KB z ok. 5 MB. Najwięcej zajmują zdjęcia paragonów. Dane są tylko na tym urządzeniu – rób kopię.`;
 }
 
 /* ============ Render ============ */
 function render() {
+  $('#month-text').textContent = monthName(currentMonth());
   renderTrips();
   renderFuels();
   renderSummary();
@@ -423,5 +586,4 @@ function render() {
 
 render();
 
-// Poproś przeglądarkę, żeby nie kasowała danych (działa m.in. w Safari po dodaniu do ekranu głównego)
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
