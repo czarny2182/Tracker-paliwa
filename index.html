@@ -30,27 +30,35 @@
   <main>
     <!-- TRASY -->
     <section class="view active" id="view-trips">
-      <div class="large-title">
+      <div class="view-head"><div class="wrap">      <div class="large-title">
         <h1>Trasy</h1>
         <button class="add-btn" id="add-trip" aria-label="Dodaj trasę"><svg><use href="#i-plus"/></svg></button>
       </div>
       <div id="trip-chips" class="mini-stats"></div>
+      </div></div>
+      <div class="scroll"><div class="wrap">
       <div id="trip-list"></div>
+      </div></div>
     </section>
 
     <!-- TANKOWANIA -->
     <section class="view" id="view-fuels">
-      <div class="large-title">
+      <div class="view-head"><div class="wrap">      <div class="large-title">
         <h1>Tankowania</h1>
         <button class="add-btn" id="add-fuel" aria-label="Dodaj tankowanie"><svg><use href="#i-plus"/></svg></button>
       </div>
       <div id="fuel-chips" class="mini-stats"></div>
+      </div></div>
+      <div class="scroll"><div class="wrap">
       <div id="fuel-list"></div>
+      </div></div>
     </section>
 
     <!-- PODSUMOWANIE -->
     <section class="view" id="view-summary">
-      <div class="large-title"><h1>Podsumowanie</h1></div>
+      <div class="view-head"><div class="wrap">      <div class="large-title"><h1>Podsumowanie</h1></div>
+      </div></div>
+      <div class="scroll"><div class="wrap">
       <div id="summary"></div>
       <div class="group">
         <button class="row row-btn tint" id="export-csv">
@@ -58,11 +66,14 @@
         </button>
       </div>
       <p class="footnote">Na iPhonie otworzy się „Udostępnij” – możesz wysłać plik mailem albo zapisać w Plikach.</p>
+      </div></div>
     </section>
 
     <!-- USTAWIENIA -->
     <section class="view" id="view-settings">
-      <div class="large-title"><h1>Ustawienia</h1></div>
+      <div class="view-head"><div class="wrap">      <div class="large-title"><h1>Ustawienia</h1></div>
+      </div></div>
+      <div class="scroll"><div class="wrap">
 
       <p class="group-header">Samochód</p>
       <div class="group">
@@ -100,6 +111,7 @@
         </label>
       </div>
       <p class="footnote" id="storage-info"></p>
+      </div></div>
     </section>
   </main>
 
