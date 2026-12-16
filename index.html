@@ -11,10 +11,10 @@
   <title>Tracker paliwa</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
-  <script src="icons.js"></script>
+  <script src="icons.js?v=10"></script>
 
   <header class="navbar">
     <div class="month-nav">
@@ -28,8 +28,23 @@
   </header>
 
   <main>
+    <!-- PODSUMOWANIE -->
+    <section class="view active" id="view-summary">
+      <div class="view-head"><div class="wrap">      <div class="large-title"><h1>Podsumowanie</h1></div>
+      </div></div>
+      <div class="scroll"><div class="wrap">
+      <div id="summary"></div>
+      <div class="group">
+        <button class="row row-btn tint" id="export-csv">
+          <svg class="row-icon-plain"><use href="#i-share"/></svg>Eksportuj miesiąc do CSV
+        </button>
+      </div>
+      <p class="footnote">Na iPhonie otworzy się „Udostępnij” – możesz wysłać plik mailem albo zapisać w Plikach.</p>
+      </div></div>
+    </section>
+
     <!-- TRASY -->
-    <section class="view active" id="view-trips">
+    <section class="view" id="view-trips">
       <div class="view-head"><div class="wrap">      <div class="large-title">
         <h1>Trasy</h1>
         <button class="add-btn" id="add-trip" aria-label="Dodaj trasę"><svg><use href="#i-plus"/></svg></button>
@@ -54,20 +69,6 @@
       </div></div>
     </section>
 
-    <!-- PODSUMOWANIE -->
-    <section class="view" id="view-summary">
-      <div class="view-head"><div class="wrap">      <div class="large-title"><h1>Podsumowanie</h1></div>
-      </div></div>
-      <div class="scroll"><div class="wrap">
-      <div id="summary"></div>
-      <div class="group">
-        <button class="row row-btn tint" id="export-csv">
-          <svg class="row-icon-plain"><use href="#i-share"/></svg>Eksportuj miesiąc do CSV
-        </button>
-      </div>
-      <p class="footnote">Na iPhonie otworzy się „Udostępnij” – możesz wysłać plik mailem albo zapisać w Plikach.</p>
-      </div></div>
-    </section>
 
     <!-- USTAWIENIA -->
     <section class="view" id="view-settings">
@@ -80,13 +81,13 @@
         <label class="row has-icon">
           <span class="badge" style="background:var(--green)"><svg><use href="#i-leaf"/></svg></span>
           <span class="row-label">Dziadkowa</span>
-          <input type="number" id="rate" step="0.1" min="0" inputmode="decimal">
+          <input type="text" id="rate" inputmode="decimal" autocomplete="off">
           <span class="suffix">l/100</span>
         </label>
         <label class="row has-icon">
           <span class="badge" style="background:var(--red)"><svg><use href="#i-flame"/></svg></span>
           <span class="row-label">Dałem pizdzie miodu</span>
-          <input type="number" id="rate-hard" step="0.1" min="0" inputmode="decimal">
+          <input type="text" id="rate-hard" inputmode="decimal" autocomplete="off">
           <span class="suffix">l/100</span>
         </label>
       </div>
@@ -116,9 +117,9 @@
   </main>
 
   <nav class="tabbar">
-    <button class="tab active" data-view="view-trips"><svg><use href="#i-car"/></svg><span>Trasy</span></button>
+    <button class="tab active" data-view="view-summary"><svg><use href="#i-chart"/></svg><span>Podsumowanie</span></button>
+    <button class="tab" data-view="view-trips"><svg><use href="#i-car"/></svg><span>Trasy</span></button>
     <button class="tab" data-view="view-fuels"><svg><use href="#i-fuel"/></svg><span>Tankowania</span></button>
-    <button class="tab" data-view="view-summary"><svg><use href="#i-chart"/></svg><span>Podsumowanie</span></button>
     <button class="tab" data-view="view-settings"><svg><use href="#i-gear"/></svg><span>Ustawienia</span></button>
   </nav>
 
@@ -136,9 +137,9 @@
 
         <div class="group">
           <label class="row"><span class="row-label">Data</span><input type="date" name="date" required></label>
-          <label class="row"><span class="row-label">Licznik start</span><input type="number" name="start" min="0" step="1" inputmode="numeric" placeholder="km" required></label>
-          <label class="row"><span class="row-label">Licznik koniec</span><input type="number" name="end" min="0" step="1" inputmode="numeric" placeholder="km" required></label>
-          <label class="row"><span class="row-label">Cena paliwa</span><input type="number" name="price" min="0" step="0.01" inputmode="decimal" placeholder="średnia"><span class="suffix">zł/l</span></label>
+          <label class="row"><span class="row-label">Licznik start</span><input type="text" name="start" inputmode="numeric" autocomplete="off" placeholder="km" required></label>
+          <label class="row"><span class="row-label">Licznik koniec</span><input type="text" name="end" inputmode="numeric" autocomplete="off" placeholder="km" required></label>
+          <label class="row"><span class="row-label">Cena paliwa</span><input type="text" name="price" inputmode="decimal" autocomplete="off" placeholder="średnia"><span class="suffix">zł/l</span></label>
         </div>
 
         <p class="group-header">Kategoria</p>
@@ -176,8 +177,8 @@
 
         <div class="group">
           <label class="row"><span class="row-label">Data</span><input type="date" name="date" required></label>
-          <label class="row"><span class="row-label">Litry</span><input type="number" name="liters" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required></label>
-          <label class="row"><span class="row-label">Kwota (zł)</span><input type="number" name="amount" min="0" step="0.01" inputmode="decimal" placeholder="0,00" required></label>
+          <label class="row"><span class="row-label">Litry</span><input type="text" name="liters" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+          <label class="row"><span class="row-label">Kwota (zł)</span><input type="text" name="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
           <label class="row">
             <span class="row-label">Na fakturę firmową</span>
             <span class="switch"><input type="checkbox" name="invoice"><span class="knob"></span></span>
@@ -207,6 +208,6 @@
     <button class="pill wide" data-close>Gotowe</button>
   </dialog>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
