@@ -125,11 +125,21 @@ const sumCost = (list) => {
 };
 
 /* ============ Nawigacja ============ */
+/* Kreska pod nagłówkiem, gdy lista jest przewinięta (jak w iOS) */
+function updateHeads() {
+  document.querySelectorAll('.view').forEach((v) => {
+    const sc = v.querySelector('.scroll');
+    v.querySelector('.view-head').classList.toggle('scrolled', sc.scrollTop > 2);
+  });
+}
+document.querySelectorAll('.scroll').forEach((sc) => sc.addEventListener('scroll', updateHeads, { passive: true }));
+
 document.querySelectorAll('.tab').forEach((tab) => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === tab.dataset.view));
-    window.scrollTo(0, 0);
+    document.querySelectorAll('.scroll').forEach((el) => { el.scrollTop = 0; });
+    updateHeads();
   });
 });
 monthEl.addEventListener('change', render);
