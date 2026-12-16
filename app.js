@@ -2,7 +2,9 @@
 
 /* ============ Dane / localStorage ============ */
 const KEY = 'trackerPaliwa.v1';
-const DEFAULT_RATE = 6.5;
+const DEFAULT_RATE = 6.5;      // jazda dziadkowa
+const DEFAULT_RATE_HARD = 8.5; // dałem pizdzie miodu
+const STYLES = { calm: 'Dziadkowa', hard: 'Dałem pizdzie miodu' };
 const COLORS = ['#ff9f0a', '#ff453a', '#bf5af2', '#64d2ff', '#30d158', '#ffd60a', '#ff375f', '#5e5ce6', '#ac8e68'];
 const DEFAULT_CATS = [
   { id: 'zakupy', name: 'Zakupy', icon: 'cart', color: '#ff9f0a' },
@@ -18,7 +20,7 @@ function normalize(d) {
     trips: Array.isArray(d.trips) ? d.trips : [],
     fuels: Array.isArray(d.fuels) ? d.fuels : [],
     categories: Array.isArray(d.categories) && d.categories.length ? d.categories : DEFAULT_CATS.map((c) => ({ ...c })),
-    settings: Object.assign({ rate: DEFAULT_RATE }, d.settings),
+    settings: Object.assign({ rate: DEFAULT_RATE, rateHard: DEFAULT_RATE_HARD }, d.settings),
   };
   if (!out.categories.some((c) => c.id === 'inne')) out.categories.push({ ...DEFAULT_CATS[4] });
   // migracja: emotki -> własne ikony
@@ -30,6 +32,7 @@ function normalize(d) {
   out.trips.forEach((t) => {
     if (!t.category || !out.categories.some((c) => c.id === t.category)) t.category = 'inne';
     delete t.type;
+    if (!STYLES[t.style]) t.style = 'calm';
   });
   return out;
 }
@@ -72,9 +75,14 @@ const dayLabel = (iso) => {
 };
 /* liczba + mała szara jednostka (styl Apple) */
 const u = (v, unit) => `${v}<small class="unit">${unit}</small>`;
+/* odmiana: 1 trasa, 2 trasy, 5 tras */
+const trasy = (n) => `${n} ${n === 1 ? 'trasa' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'trasy' : 'tras'}`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tripKm = (t) => Math.max(0, t.end - t.start);
-const litersFor = (km) => km * db.settings.rate / 100;
+const rateFor = (style) => (style === 'hard' ? db.settings.rateHard : db.settings.rate);
+const litersFor = (km, style = 'calm') => km * rateFor(style) / 100;
+const tripLiters = (t) => litersFor(tripKm(t), t.style);
+const sumLiters = (list) => list.reduce((s, t) => s + tripLiters(t), 0);
 const cat = (id) => db.categories.find((c) => c.id === id) || db.categories.find((c) => c.id === 'inne');
 const monthName = (ym) => {
   const [y, m] = ym.split('-').map(Number);
@@ -130,6 +138,19 @@ const tripDialog = $('#trip-dialog');
 const tripForm = $('#trip-form');
 let editingTripId = null;
 let selectedCat = 'zakupy';
+let selectedStyle = 'calm';
+
+function renderStylePicker() {
+  document.querySelectorAll('#style-picker [data-style]').forEach((b) =>
+    b.classList.toggle('sel', b.dataset.style === selectedStyle));
+}
+$('#style-picker').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-style]');
+  if (!b) return;
+  selectedStyle = b.dataset.style;
+  renderStylePicker();
+  updateTripCalc();
+});
 
 function renderCatPicker() {
   $('#cat-picker').innerHTML = db.categories.map((c) => `
@@ -160,7 +181,7 @@ function updateTripCalc() {
     box.innerHTML = '<span class="big">Błąd</span><span class="sub">Koniec mniejszy niż start</span>';
     return;
   }
-  const l = litersFor(km), p = pricePerLiter(tripForm.date.value.slice(0, 7) || currentMonth());
+  const l = litersFor(km, selectedStyle), p = pricePerLiter(tripForm.date.value.slice(0, 7) || currentMonth());
   box.innerHTML = `<span class="big">${u(fmt(km, 0), 'km')}</span>
     <span class="sub">około ${fmt(l, 2)} l${p ? ` · ${fmt(l * p, 2)} zł` : ''}</span>`;
 }
@@ -178,13 +199,16 @@ function openTrip(trip) {
     tripForm.end.value = trip.end;
     tripForm.desc.value = trip.desc;
     selectedCat = trip.category;
+    selectedStyle = trip.style || 'calm';
   } else {
     tripForm.date.value = today();
     const lastEnd = db.trips.reduce((m, t) => Math.max(m, t.end), 0);
     if (lastEnd) tripForm.start.value = lastEnd;
     if (!db.categories.some((c) => c.id === selectedCat)) selectedCat = db.categories[0].id;
+    selectedStyle = 'calm';
   }
   renderCatPicker();
+  renderStylePicker();
   updateTripCalc();
   tripDialog.showModal();
 }
@@ -198,7 +222,7 @@ tripForm.addEventListener('submit', (e) => {
   if (end <= start) return err('Stan końcowy musi być większy niż startowy.');
   const clash = db.trips.find((t) => t.id !== editingTripId && start < t.end && end > t.start);
   if (clash && !confirm(`Zakres ${start}–${end} nachodzi na trasę z ${fmtDate(clash.date)} (${clash.start}–${clash.end}). Te same km policzysz dwa razy. Zapisać mimo to?`)) return;
-  const data = { date: tripForm.date.value, start, end, category: selectedCat, desc: tripForm.desc.value.trim() };
+  const data = { date: tripForm.date.value, start, end, category: selectedCat, style: selectedStyle, desc: tripForm.desc.value.trim() };
   if (editingTripId) Object.assign(db.trips.find((t) => t.id === editingTripId), data);
   else db.trips.push({ id: uid(), ...data });
   if (save()) {
@@ -249,20 +273,20 @@ function renderTrips() {
   const p = pricePerLiter(ym);
   $('#trip-chips').innerHTML = list.length ? statStrip([
     ['Dystans', u(fmt(km, 0), 'km')],
-    ['Paliwo', u(fmt(litersFor(km), 1), 'l')],
-    ['Koszt', p ? u(fmt(litersFor(km) * p, 0), 'zł') : '—'],
+    ['Paliwo', u(fmt(sumLiters(list), 1), 'l')],
+    ['Koszt', p ? u(fmt(sumLiters(list) * p, 0), 'zł') : '—'],
   ]) : '';
   if (!list.length) {
     $('#trip-list').innerHTML = emptyState('car', 'Brak tras', `Trasy dodane w miesiącu ${monthName(ym)} pojawią się tutaj. Dotknij +, żeby dodać pierwszą.`);
     return;
   }
   $('#trip-list').innerHTML = groupByDay(list, (t) => {
-    const c = cat(t.category), k = tripKm(t), l = litersFor(k);
+    const c = cat(t.category), k = tripKm(t), l = tripLiters(t);
     return `<div class="row has-icon tap" data-trip="${t.id}">
       <div class="badge" style="background:${c.color}">${ico(c.icon)}</div>
       <div class="row-main">
         <div class="row-title">${esc(t.desc || c.name)}</div>
-        <div class="row-sub">${esc(c.name)} · ${t.start} → ${t.end}</div>
+        <div class="row-sub">${t.style === 'hard' ? `<span class="hard">${ico('flame', 'ic-inline')}</span>` : ''}${esc(c.name)} · ${t.start} → ${t.end}</div>
       </div>
       <div class="row-value"><div class="v">${u(fmt(k, 0), 'km')}</div><div class="s">${fmt(l, 1)} l${p ? ` · ${fmt(l * p, 0)} zł` : ''}</div></div>
       ${CHEV}
@@ -410,8 +434,9 @@ function summary(ym) {
   const price = pricePerLiter(ym);
   const km = trips.reduce((s, t) => s + tripKm(t), 0);
   const byCat = db.categories.map((c) => {
-    const k = trips.filter((t) => t.category === c.id).reduce((s, t) => s + tripKm(t), 0);
-    return { c, km: k, liters: litersFor(k), cost: price ? litersFor(k) * price : null,
+    const ct = trips.filter((t) => t.category === c.id);
+    const k = ct.reduce((s, t) => s + tripKm(t), 0), l = sumLiters(ct);
+    return { c, km: k, liters: l, cost: price ? l * price : null,
       count: trips.filter((t) => t.category === c.id).length };
   }).filter((x) => x.count).sort((a, b) => b.km - a.km);
   const fuelL = fuels.reduce((s, f) => s + f.liters, 0);
@@ -419,7 +444,9 @@ function summary(ym) {
   const inv = fuels.filter((f) => f.invoice);
   return {
     trips, fuels, price, km, byCat,
-    liters: litersFor(km), cost: price ? litersFor(km) * price : null,
+    liters: sumLiters(trips), cost: price ? sumLiters(trips) * price : null,
+    kmCalm: trips.filter((t) => t.style !== 'hard').reduce((s, t) => s + tripKm(t), 0),
+    kmHard: trips.filter((t) => t.style === 'hard').reduce((s, t) => s + tripKm(t), 0),
     fuelL, fuelA,
     invL: inv.reduce((s, f) => s + f.liters, 0), invA: inv.reduce((s, f) => s + f.amount, 0),
   };
@@ -449,7 +476,7 @@ function renderSummary() {
       ${card('var(--green)', 'fuel', 'Tankowania', u(fmt(s.fuelL, 1), 'l'), `${fmt(s.fuelA, 2)} zł`)}
       ${card('var(--orange)', 'price', 'Średnia cena', s.price ? u(fmt(s.price, 2), 'zł/l') : '—', s.fuels.length ? 'z tankowań w miesiącu' : 'z wszystkich tankowań')}
       ${card('var(--teal)', 'receipt', 'Na fakturę', u(fmt(s.invL, 1), 'l'), `${fmt(s.invA, 2)} zł`)}
-      ${card('var(--purple)', 'gear', 'Spalanie', u(fmt(db.settings.rate, 1), 'l/100 km'), `${s.trips.length} ${s.trips.length === 1 ? 'trasa' : 'tras'}`)}
+      ${card('var(--purple)', 'gear', 'Spalanie', s.km ? u(fmt(s.liters / s.km * 100, 1), 'l/100 km') : '—', `średnio z ${s.trips.length} ${s.trips.length === 1 ? 'trasy' : 'tras'}`)}
     </div>
     ${s.byCat.length ? `<p class="group-header">Kategorie</p><div class="group">${s.byCat.map((x) => `
       <div class="row has-icon">
@@ -457,7 +484,7 @@ function renderSummary() {
         <div class="row-main">
           <div class="row-title">${esc(x.c.name)}</div>
           <div class="cat-bar"><span style="width:${x.km / maxKm * 100}%;background:${x.c.color}"></span></div>
-          <div class="row-sub">${x.count} ${x.count === 1 ? 'trasa' : x.count < 5 ? 'trasy' : 'tras'} · ${fmt(x.liters, 1)} l</div>
+          <div class="row-sub">${trasy(x.count)} · ${fmt(x.liters, 1)} l</div>
         </div>
         <div class="row-value"><div class="v">${u(fmt(x.km, 0), 'km')}</div><div class="s">${x.cost != null ? `${fmt(x.cost, 2)} zł` : '—'}</div></div>
       </div>`).join('')}</div>` : ''}
@@ -475,13 +502,13 @@ function buildCsv(ym) {
   const s = summary(ym);
   const rows = [];
   rows.push([`Paliwo – ${monthName(ym)}`]);
-  rows.push([`Spalanie: ${csvNum(db.settings.rate, 1)} l/100 km`, `Średnia cena: ${s.price ? csvNum(s.price) + ' zł/l' : 'brak'}`]);
+  rows.push([`Spalanie: dziadkowa ${csvNum(db.settings.rate, 1)}, dałem pizdzie miodu ${csvNum(db.settings.rateHard, 1)} l/100 km`, `Średnia cena: ${s.price ? csvNum(s.price) + ' zł/l' : 'brak'}`]);
   rows.push([]);
   rows.push(['TRASY']);
-  rows.push(['Data', 'Kategoria', 'Opis', 'Licznik start', 'Licznik koniec', 'Km', 'Litry', 'Koszt (zł)']);
+  rows.push(['Data', 'Kategoria', 'Styl jazdy', 'Opis', 'Licznik start', 'Licznik koniec', 'Km', 'Litry', 'Koszt (zł)']);
   [...s.trips].reverse().forEach((t) => {
-    const k = tripKm(t), l = litersFor(k);
-    rows.push([fmtDate(t.date), cat(t.category).name, t.desc, t.start, t.end, k, csvNum(l), csvNum(s.price ? l * s.price : null)]);
+    const k = tripKm(t), l = tripLiters(t);
+    rows.push([fmtDate(t.date), cat(t.category).name, STYLES[t.style], t.desc, t.start, t.end, k, csvNum(l), csvNum(s.price ? l * s.price : null)]);
   });
   rows.push([]);
   rows.push(['TANKOWANIA']);
@@ -524,19 +551,19 @@ $('#export-csv').addEventListener('click', () => {
 });
 
 /* ============ USTAWIENIA ============ */
-$('#rate').addEventListener('change', () => {
-  const r = num($('#rate').value);
-  if (r <= 0) { alert('Podaj spalanie większe od zera.'); $('#rate').value = db.settings.rate; return; }
-  db.settings.rate = r;
+[['#rate', 'rate'], ['#rate-hard', 'rateHard']].forEach(([sel, key]) => $(sel).addEventListener('change', () => {
+  const r = num($(sel).value);
+  if (r <= 0) { alert('Podaj spalanie większe od zera.'); $(sel).value = db.settings[key]; return; }
+  db.settings[key] = r;
   if (save()) render();
-});
+}));
 
 function renderCategories() {
   $('#cat-list').innerHTML = db.categories.map((c) => {
     const n = db.trips.filter((t) => t.category === c.id).length;
     return `<div class="row has-icon tap" data-cat-edit="${c.id}">
       <div class="badge" style="background:${c.color}">${ico(c.icon)}</div>
-      <div class="row-main"><div class="row-title">${esc(c.name)}</div><div class="row-sub">${n} ${n === 1 ? 'trasa' : 'tras'}</div></div>
+      <div class="row-main"><div class="row-title">${esc(c.name)}</div><div class="row-sub">${trasy(n)}</div></div>
       ${c.id === 'inne' ? '' : `<button class="del-x" data-cat-del="${c.id}">Usuń</button>`}
     </div>`;
   }).join('');
@@ -607,6 +634,7 @@ $('#icon-picker').addEventListener('click', (e) => {
 function renderSettings() {
   renderIconPicker();
   if (document.activeElement !== $('#rate')) $('#rate').value = db.settings.rate;
+  if (document.activeElement !== $('#rate-hard')) $('#rate-hard').value = db.settings.rateHard;
   renderCategories();
   const kb = Math.round((localStorage.getItem(KEY) || '').length * 2 / 1024);
   $('#storage-info').textContent = `Zajęte: ok. ${kb} KB z ok. 5 MB. Najwięcej zajmują zdjęcia paragonów. Dane są tylko na tym urządzeniu – rób kopię.`;

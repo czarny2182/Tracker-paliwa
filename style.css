@@ -307,3 +307,23 @@ dialog { color: var(--label); }
   .cards { grid-template-columns: repeat(4, 1fr); }
   .tabbar { grid-template-columns: repeat(4, 120px); justify-content: center; }
 }
+
+/* Styl jazdy: segmented control iOS */
+.seg {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; margin-bottom: 22px;
+  background: var(--cell-2); border-radius: 10px;
+}
+.seg button {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 6px 8px; border: 0; border-radius: 8px; cursor: pointer;
+  background: none; color: var(--label); font-size: 14px; font-weight: 600; letter-spacing: -.01em;
+  transition: background .2s;
+}
+.seg button svg { width: 16px; height: 16px; }
+.seg button[data-style="calm"] svg { color: var(--green); }
+.seg button[data-style="hard"] svg { color: var(--red); }
+.seg button.sel { background: #636366; box-shadow: 0 3px 8px rgba(0, 0, 0, .12), 0 3px 1px rgba(0, 0, 0, .04); }
+.hard { color: var(--red); }
+.ic-inline { width: 13px; height: 13px; vertical-align: -1px; margin-right: 4px; }
+.suffix { color: var(--label-3); font-size: 15px; margin-left: -6px; }
+#view-settings .row input { max-width: 70px; margin-left: auto; }
