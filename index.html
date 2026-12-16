@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Paliwo">
+  <title>Tracker paliwa</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>⛽ Tracker paliwa</h1>
+    <label class="month-picker">
+      <span>Miesiąc</span>
+      <input type="month" id="month">
+    </label>
+  </header>
+
+  <main>
+    <!-- TRASY -->
+    <section class="view active" id="view-trips">
+      <button class="btn primary big" id="add-trip">+ Dodaj trasę</button>
+      <div class="list" id="trip-list"></div>
+    </section>
+
+    <!-- TANKOWANIA -->
+    <section class="view" id="view-fuels">
+      <button class="btn primary big" id="add-fuel">+ Dodaj tankowanie</button>
+      <div class="list" id="fuel-list"></div>
+    </section>
+
+    <!-- PODSUMOWANIE -->
+    <section class="view" id="view-summary">
+      <div class="cards" id="summary"></div>
+      <button class="btn primary big" id="export-csv">⬇ Eksportuj miesiąc do CSV</button>
+      <p class="hint">Plik CSV otworzysz w Excelu / Numbers. Na iPhonie pojawi się okno „Udostępnij” – możesz od razu wysłać mailem.</p>
+    </section>
+
+    <!-- USTAWIENIA -->
+    <section class="view" id="view-settings">
+      <div class="card">
+        <h2>Spalanie służbowe</h2>
+        <label class="field">
+          <span>Norma (litry na 100 km)</span>
+          <input type="number" id="rate" step="0.1" min="0" inputmode="decimal">
+        </label>
+        <button class="btn" id="save-rate">Zapisz normę</button>
+      </div>
+      <div class="card">
+        <h2>Kopia zapasowa</h2>
+        <p class="hint">Dane siedzą tylko w tej przeglądarce na tym urządzeniu. Rób kopię regularnie – wyczyszczenie danych Safari = wszystko znika.</p>
+        <button class="btn" id="backup-export">💾 Zapisz kopię (JSON)</button>
+        <label class="btn file-btn">📂 Wczytaj kopię
+          <input type="file" id="backup-import" accept="application/json,.json" hidden>
+        </label>
+        <p class="hint" id="storage-info"></p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button class="tab active" data-view="view-trips">🚗<span>Trasy</span></button>
+    <button class="tab" data-view="view-fuels">⛽<span>Tankowania</span></button>
+    <button class="tab" data-view="view-summary">📊<span>Podsumowanie</span></button>
+    <button class="tab" data-view="view-settings">⚙️<span>Ustawienia</span></button>
+  </nav>
+
+  <!-- FORMULARZ TRASY -->
+  <dialog id="trip-dialog">
+    <form id="trip-form" method="dialog">
+      <h2 id="trip-title">Nowa trasa</h2>
+      <label class="field"><span>Data</span><input type="date" name="date" required></label>
+      <div class="row">
+        <label class="field"><span>Licznik start (km)</span><input type="number" name="start" min="0" step="1" inputmode="numeric" required></label>
+        <label class="field"><span>Licznik koniec (km)</span><input type="number" name="end" min="0" step="1" inputmode="numeric" required></label>
+      </div>
+      <div class="calc" id="trip-calc">— km</div>
+      <div class="field">
+        <span>Typ trasy</span>
+        <div class="segmented">
+          <label><input type="radio" name="type" value="sluzbowa" checked><span>Służbowa</span></label>
+          <label><input type="radio" name="type" value="prywatna"><span>Prywatna</span></label>
+        </div>
+      </div>
+      <label class="field"><span>Opis (klient, miasto)</span><input type="text" name="desc" placeholder="np. Kowalski Sp. z o.o., Poznań"></label>
+      <p class="error" id="trip-error"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Anuluj</button>
+        <button type="submit" class="btn primary">Zapisz</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- FORMULARZ TANKOWANIA -->
+  <dialog id="fuel-dialog">
+    <form id="fuel-form" method="dialog">
+      <h2 id="fuel-title">Nowe tankowanie</h2>
+      <label class="field"><span>Data</span><input type="date" name="date" required></label>
+      <div class="row">
+        <label class="field"><span>Litry</span><input type="number" name="liters" min="0" step="0.01" inputmode="decimal" required></label>
+        <label class="field"><span>Kwota (zł)</span><input type="number" name="amount" min="0" step="0.01" inputmode="decimal" required></label>
+      </div>
+      <label class="check"><input type="checkbox" name="invoice"><span>Na fakturę firmową</span></label>
+      <div class="field">
+        <span>Zdjęcie paragonu / faktury</span>
+        <label class="btn file-btn">📷 Zrób / wybierz zdjęcie
+          <input type="file" id="photo-input" accept="image/*" hidden>
+        </label>
+        <div class="photo-preview" id="photo-preview"></div>
+      </div>
+      <p class="error" id="fuel-error"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Anuluj</button>
+        <button type="submit" class="btn primary">Zapisz</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- PODGLĄD ZDJĘCIA -->
+  <dialog id="photo-dialog" class="photo-dialog">
+    <img id="photo-full" alt="Paragon">
+    <button class="btn big" data-close>Zamknij</button>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
