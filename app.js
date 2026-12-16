@@ -70,6 +70,8 @@ const dayLabel = (iso) => {
   const s = dt.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
   return s[0].toUpperCase() + s.slice(1);
 };
+/* liczba + mała szara jednostka (styl Apple) */
+const u = (v, unit) => `${v}<small class="unit">${unit}</small>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tripKm = (t) => Math.max(0, t.end - t.start);
 const litersFor = (km) => km * db.settings.rate / 100;
@@ -84,6 +86,7 @@ const shiftMonth = (ym, delta) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 };
 
+const MONTH_NAMES = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'];
 const MONTH_LOC = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
 
 const monthEl = $('#month');
@@ -131,7 +134,8 @@ let selectedCat = 'zakupy';
 function renderCatPicker() {
   $('#cat-picker').innerHTML = db.categories.map((c) => `
     <button type="button" class="cat-chip ${c.id === selectedCat ? 'sel' : ''}" style="--c:${c.color}" data-cat="${c.id}">
-      <span class="badge" style="background:${c.color}">${ico(c.icon)}</span><span>${esc(c.name)}</span>
+      <span class="badge" style="background:${c.color}">${ico(c.icon)}</span><span class="cat-name">${esc(c.name)}</span>
+      <span class="cat-check">${ico('check')}</span>
     </button>`).join('');
 }
 $('#cat-picker').addEventListener('click', (e) => {
@@ -147,18 +151,18 @@ function updateTripCalc() {
   const s = num(tripForm.start.value), e = num(tripForm.end.value);
   box.classList.remove('bad');
   if (!tripForm.start.value || !tripForm.end.value) {
-    box.innerHTML = '<span class="big">— km</span><span class="sub">wpisz stany licznika</span>';
+    box.innerHTML = `<span class="big">${u('—', 'km')}</span><span class="sub">Wpisz stany licznika</span>`;
     return;
   }
   const km = e - s;
   if (km < 0) {
     box.classList.add('bad');
-    box.innerHTML = '<span class="big">Błąd</span><span class="sub">koniec mniejszy niż start</span>';
+    box.innerHTML = '<span class="big">Błąd</span><span class="sub">Koniec mniejszy niż start</span>';
     return;
   }
   const l = litersFor(km), p = pricePerLiter(tripForm.date.value.slice(0, 7) || currentMonth());
-  box.innerHTML = `<span class="big">${fmt(km, 0)} km</span>
-    <span class="sub">≈ ${fmt(l, 2)} l${p ? ` · ≈ ${fmt(l * p, 2)} zł` : ''}</span>`;
+  box.innerHTML = `<span class="big">${u(fmt(km, 0), 'km')}</span>
+    <span class="sub">około ${fmt(l, 2)} l${p ? ` · ${fmt(l * p, 2)} zł` : ''}</span>`;
 }
 ['input', 'change'].forEach((ev) => tripForm.addEventListener(ev, updateTripCalc));
 
@@ -227,8 +231,15 @@ function groupByDay(list, rowFn) {
   return html;
 }
 
-function emptyState(illu, title, text) {
-  return `<div class="empty">${ILLUSTRATIONS[illu]}<strong>${title}</strong>${text}</div>`;
+/* Pusty ekran w stylu iOS (ContentUnavailableView) */
+function emptyState(icon, title, text) {
+  return `<div class="empty"><div class="empty-ico">${ico(icon)}</div><strong>${title}</strong><p>${text}</p></div>`;
+}
+
+/* Pasek statystyk: kolumny rozdzielone cienką linią */
+function statStrip(items) {
+  return `<div class="stat-strip">${items.map(([l, v]) =>
+    `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('')}</div>`;
 }
 
 function renderTrips() {
@@ -236,13 +247,13 @@ function renderTrips() {
   const list = inMonth(db.trips, ym);
   const km = list.reduce((s, t) => s + tripKm(t), 0);
   const p = pricePerLiter(ym);
-  $('#trip-chips').innerHTML = list.length ? `
-    <div class="mini"><div class="l">Kilometry</div><div class="v">${fmt(km, 0)} km</div></div>
-    <div class="mini"><div class="l">Spalone</div><div class="v">${fmt(litersFor(km), 1)} l</div></div>
-    ${p ? `<div class="mini"><div class="l">Koszt</div><div class="v">${fmt(litersFor(km) * p, 0)} zł</div></div>` : ''}
-    <div class="mini"><div class="l">Tras</div><div class="v">${list.length}</div></div>` : '';
+  $('#trip-chips').innerHTML = list.length ? statStrip([
+    ['Dystans', u(fmt(km, 0), 'km')],
+    ['Paliwo', u(fmt(litersFor(km), 1), 'l')],
+    ['Koszt', p ? u(fmt(litersFor(km) * p, 0), 'zł') : '—'],
+  ]) : '';
   if (!list.length) {
-    $('#trip-list').innerHTML = emptyState('road', 'Brak tras', `w miesiącu: ${monthName(ym)}.<br>Dotknij <b>+</b>, żeby dodać.`);
+    $('#trip-list').innerHTML = emptyState('car', 'Brak tras', `Trasy dodane w miesiącu ${monthName(ym)} pojawią się tutaj. Dotknij +, żeby dodać pierwszą.`);
     return;
   }
   $('#trip-list').innerHTML = groupByDay(list, (t) => {
@@ -253,7 +264,7 @@ function renderTrips() {
         <div class="row-title">${esc(t.desc || c.name)}</div>
         <div class="row-sub">${esc(c.name)} · ${t.start} → ${t.end}</div>
       </div>
-      <div class="row-value"><div class="v">${fmt(k, 0)} km</div><div class="s">${fmt(l, 1)} l${p ? ` · ${fmt(l * p, 0)} zł` : ''}</div></div>
+      <div class="row-value"><div class="v">${u(fmt(k, 0), 'km')}</div><div class="s">${fmt(l, 1)} l${p ? ` · ${fmt(l * p, 0)} zł` : ''}</div></div>
       ${CHEV}
     </div>`;
   });
@@ -314,8 +325,8 @@ $('#photo-input').addEventListener('change', async (e) => {
 function updateFuelCalc() {
   const l = num(fuelForm.liters.value), a = num(fuelForm.amount.value);
   $('#fuel-calc').innerHTML = l > 0 && a > 0
-    ? `<span class="big">${fmt(a / l, 2)} zł/l</span><span class="sub">cena za litr</span>`
-    : '<span class="big">— zł/l</span><span class="sub">cena za litr</span>';
+    ? `<span class="big">${u(fmt(a / l, 2), 'zł/l')}</span><span class="sub">Cena za litr</span>`
+    : `<span class="big">${u('—', 'zł/l')}</span><span class="sub">Cena za litr</span>`;
 }
 fuelForm.addEventListener('input', updateFuelCalc);
 
@@ -367,22 +378,23 @@ function renderFuels() {
   const ym = currentMonth();
   const list = inMonth(db.fuels, ym);
   const L = list.reduce((s, f) => s + f.liters, 0), A = list.reduce((s, f) => s + f.amount, 0);
-  $('#fuel-chips').innerHTML = list.length ? `
-    <div class="mini"><div class="l">Zatankowano</div><div class="v">${fmt(L, 1)} l</div></div>
-    <div class="mini"><div class="l">Wydano</div><div class="v">${fmt(A, 0)} zł</div></div>
-    <div class="mini"><div class="l">Śr. cena</div><div class="v">${fmt(A / L, 2)} zł/l</div></div>` : '';
+  $('#fuel-chips').innerHTML = list.length ? statStrip([
+    ['Zatankowano', u(fmt(L, 1), 'l')],
+    ['Wydano', u(fmt(A, 0), 'zł')],
+    ['Średnio', u(fmt(A / L, 2), 'zł/l')],
+  ]) : '';
   if (!list.length) {
-    $('#fuel-list').innerHTML = emptyState('pump', 'Brak tankowań', `w miesiącu: ${monthName(ym)}.<br>Dotknij <b>+</b>, żeby dodać.`);
+    $('#fuel-list').innerHTML = emptyState('fuel', 'Brak tankowań', `Tankowania z miesiąca ${monthName(ym)} pojawią się tutaj. Dotknij +, żeby dodać pierwsze.`);
     return;
   }
   $('#fuel-list').innerHTML = groupByDay(list, (f) => `
     <div class="row has-icon tap" data-fuel="${f.id}">
-      ${f.photo ? `<img class="thumb" src="${f.photo}" alt="">` : '<div class="badge" style="background:#30d158"><svg><use href="#i-fuel"/></svg></div>'}
+      ${f.photo ? `<img class="thumb" src="${f.photo}" alt="">` : `<div class="badge" style="background:#30d158">${ico('fuel')}</div>`}
       <div class="row-main">
-        <div class="row-title">${fmt(f.liters, 2)} l${f.invoice ? '<span class="tag">FAKTURA</span>' : ''}</div>
-        <div class="row-sub">${f.liters ? `${fmt(f.amount / f.liters, 2)} zł/l` : ''}</div>
+        <div class="row-title">${fmt(f.liters, 2)} l</div>
+        <div class="row-sub">${f.liters ? `${fmt(f.amount / f.liters, 2)} zł/l` : ''}${f.invoice ? ' · <span class="inv">Faktura</span>' : ''}</div>
       </div>
-      <div class="row-value"><div class="v">${fmt(f.amount, 2)} zł</div></div>
+      <div class="row-value"><div class="v">${u(fmt(f.amount, 2), 'zł')}</div></div>
       ${CHEV}
     </div>`);
 }
@@ -417,29 +429,38 @@ function renderSummary() {
   const ym = currentMonth();
   const s = summary(ym);
   const maxKm = Math.max(1, ...s.byCat.map((x) => x.km));
+  const total = Math.max(1, s.km);
+  const card = (color, icon, label, value, sub) => `
+    <div class="card">
+      <div class="card-h" style="color:${color}">${ico(icon)}${label}</div>
+      <div class="card-v">${value}</div>
+      ${sub ? `<div class="card-s">${sub}</div>` : ''}
+    </div>`;
   $('#summary').innerHTML = `
-    <div class="hero">
-      <div class="l">Przejechane w ${MONTH_LOC[Number(ym.slice(5, 7)) - 1]}</div>
-      <div class="v">${fmt(s.km, 0)} km</div>
-      <div class="s">≈ ${fmt(s.liters, 1)} l paliwa${s.cost != null ? ` · ≈ ${fmt(s.cost, 2)} zł` : ''}</div>
+    <div class="card big">
+      <div class="card-h" style="color:var(--blue)">${ico('car')}Przebieg<span class="card-when">${MONTH_NAMES[Number(ym.slice(5, 7)) - 1]}</span></div>
+      <div class="card-v">${u(fmt(s.km, 0), 'km')}</div>
+      <div class="card-s">${s.trips.length ? `około ${fmt(s.liters, 1)} l paliwa${s.cost != null ? ` · ${fmt(s.cost, 2)} zł` : ''}` : 'Brak tras w tym miesiącu'}</div>
+      ${s.byCat.length ? `
+        <div class="stack">${s.byCat.map((x) => `<span style="flex:${x.km / total};background:${x.c.color}"></span>`).join('')}</div>
+        <div class="legend">${s.byCat.map((x) => `<span><i style="background:${x.c.color}"></i>${esc(x.c.name)}</span>`).join('')}</div>` : ''}
     </div>
-    <div class="tiles">
-      <div class="tile"><div class="l">${ico('fuel')}Zatankowano</div><div class="v">${fmt(s.fuelL, 1)} l</div><div class="s">${fmt(s.fuelA, 2)} zł</div></div>
-      <div class="tile"><div class="l">${ico('price')}Śr. cena</div><div class="v">${s.price ? fmt(s.price, 2) : '—'}</div><div class="s">zł za litr</div></div>
-      <div class="tile"><div class="l">${ico('receipt')}Na fakturę</div><div class="v">${fmt(s.invL, 1)} l</div><div class="s">${fmt(s.invA, 2)} zł</div></div>
-      <div class="tile"><div class="l">${ico('car')}Tras</div><div class="v">${s.trips.length}</div><div class="s">spalanie ${fmt(db.settings.rate, 1)} l/100</div></div>
+    <div class="cards">
+      ${card('var(--green)', 'fuel', 'Tankowania', u(fmt(s.fuelL, 1), 'l'), `${fmt(s.fuelA, 2)} zł`)}
+      ${card('var(--orange)', 'price', 'Średnia cena', s.price ? u(fmt(s.price, 2), 'zł/l') : '—', s.fuels.length ? 'z tankowań w miesiącu' : 'z wszystkich tankowań')}
+      ${card('var(--teal)', 'receipt', 'Na fakturę', u(fmt(s.invL, 1), 'l'), `${fmt(s.invA, 2)} zł`)}
+      ${card('var(--purple)', 'gear', 'Spalanie', u(fmt(db.settings.rate, 1), 'l/100 km'), `${s.trips.length} ${s.trips.length === 1 ? 'trasa' : 'tras'}`)}
     </div>
-    <p class="group-header">Według kategorii</p>
-    ${s.byCat.length ? `<div class="group">${s.byCat.map((x) => `
+    ${s.byCat.length ? `<p class="group-header">Kategorie</p><div class="group">${s.byCat.map((x) => `
       <div class="row has-icon">
         <div class="badge" style="background:${x.c.color}">${ico(x.c.icon)}</div>
         <div class="row-main">
           <div class="row-title">${esc(x.c.name)}</div>
-          <div class="row-sub">${x.count} ${x.count === 1 ? 'trasa' : x.count < 5 ? 'trasy' : 'tras'} · ${fmt(x.liters, 1)} l</div>
           <div class="cat-bar"><span style="width:${x.km / maxKm * 100}%;background:${x.c.color}"></span></div>
+          <div class="row-sub">${x.count} ${x.count === 1 ? 'trasa' : x.count < 5 ? 'trasy' : 'tras'} · ${fmt(x.liters, 1)} l</div>
         </div>
-        <div class="row-value"><div class="v">${fmt(x.km, 0)} km</div><div class="s">${x.cost != null ? `${fmt(x.cost, 2)} zł` : '—'}</div></div>
-      </div>`).join('')}</div>` : '<div class="group"><div class="row" style="color:var(--label-2)">Brak tras w tym miesiącu</div></div>'}
+        <div class="row-value"><div class="v">${u(fmt(x.km, 0), 'km')}</div><div class="s">${x.cost != null ? `${fmt(x.cost, 2)} zł` : '—'}</div></div>
+      </div>`).join('')}</div>` : ''}
     ${s.price ? '' : '<p class="footnote">Dodaj tankowanie, żeby policzyć koszt w złotówkach.</p>'}`;
 }
 
@@ -593,7 +614,8 @@ function renderSettings() {
 
 /* ============ Render ============ */
 function render() {
-  $('#month-text').textContent = monthName(currentMonth());
+  const mn = monthName(currentMonth());
+  $('#month-text').textContent = mn[0].toUpperCase() + mn.slice(1);
   renderTrips();
   renderFuels();
   renderSummary();
