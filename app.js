@@ -503,6 +503,7 @@ function renderSummary() {
         <div class="stack">${s.byCat.map((x) => `<span style="flex:${x.km / total};background:${x.c.color}"></span>`).join('')}</div>
         <div class="legend">${s.byCat.map((x) => `<span><i style="background:${x.c.color}"></i>${esc(x.c.name)}</span>`).join('')}</div>` : ''}
     </div>
+    ${donutCard(s)}
     <div class="cards">
       ${card('var(--green)', 'fuel', 'Tankowania', u(fmt(s.fuelL, 1), 'l'), `${fmt(s.fuelA, 2)} zł`)}
       ${card('var(--orange)', 'price', 'Średnia cena', s.price ? u(fmt(s.price, 2), 'zł/l') : '—', s.fuels.length ? 'z tankowań w miesiącu' : 'z wszystkich tankowań')}
@@ -521,6 +522,68 @@ function renderSummary() {
       </div>`).join('')}</div>` : ''}
     ${s.trips.length && s.cost == null ? '<p class="footnote">Wpisz cenę paliwa przy trasie albo dodaj tankowanie, żeby policzyć koszt w złotówkach.</p>' : ''}`;
 }
+
+/* ============ Wykres kołowy kosztów wg kategorii ============ */
+let donutSel = null; // id kategorii zaznaczonej na wykresie
+
+function donutData(s) {
+  const parts = s.byCat.filter((x) => x.cost > 0)
+    .map((x) => ({ id: x.c.id, name: x.c.name, color: x.c.color, cost: x.cost, km: x.km }))
+    .sort((a, b) => b.cost - a.cost);
+  if (parts.length <= 6) return parts;
+  // najwyżej 6 kawałków: reszta trafia do "Pozostałe"
+  const rest = parts.slice(5);
+  return [...parts.slice(0, 5), { id: '__rest', name: 'Pozostałe', color: '#636366',
+    cost: rest.reduce((a, x) => a + x.cost, 0), km: rest.reduce((a, x) => a + x.km, 0) }];
+}
+
+function donutCard(s) {
+  const parts = donutData(s);
+  if (!parts.length) return '';
+  const total = parts.reduce((a, x) => a + x.cost, 0);
+  if (!parts.some((x) => x.id === donutSel)) donutSel = null;
+  const R = 70, C = 2 * Math.PI * R, GAP = parts.length > 1 ? 2.5 : 0;
+  let acc = 0;
+  const arcs = parts.map((x) => {
+    const len = x.cost / total * C;
+    const seg = `<circle class="arc ${donutSel && donutSel !== x.id ? 'dim' : ''}" data-part="${x.id}" r="${R}" cx="90" cy="90"
+      stroke="${x.color}" stroke-dasharray="${Math.max(len - GAP, 0.5)} ${C}" stroke-dashoffset="${-acc}"><title>${esc(x.name)}: ${fmt(x.cost, 2)} zł</title></circle>`;
+    acc += len;
+    return seg;
+  }).join('');
+  const sel = parts.find((x) => x.id === donutSel);
+  const center = sel
+    ? `<div class="dc-l">${esc(sel.name)}</div><div class="dc-v">${u(fmt(sel.cost, 0), 'zł')}</div><div class="dc-s">${fmt(sel.cost / total * 100, 0)}% kosztów</div>`
+    : `<div class="dc-l">Razem</div><div class="dc-v">${u(fmt(total, 0), 'zł')}</div><div class="dc-s">koszt paliwa</div>`;
+  return `
+    <div class="card big donut-card">
+      <div class="card-h" style="color:var(--orange)">${ico('price')}Koszty wg kategorii</div>
+      <div class="donut-wrap">
+        <div class="donut" role="img" aria-label="Koszty wg kategorii: ${parts.map((x) => `${esc(x.name)} ${fmt(x.cost, 0)} zł`).join(', ')}">
+          <svg viewBox="0 0 180 180">
+            <circle r="${R}" cx="90" cy="90" class="track"/>
+            <g transform="rotate(-90 90 90)">${arcs}</g>
+          </svg>
+          <div class="donut-center">${center}</div>
+        </div>
+        <div class="donut-legend">${parts.map((x) => `
+          <button type="button" class="dl-row ${donutSel === x.id ? 'sel' : ''} ${donutSel && donutSel !== x.id ? 'dim' : ''}" data-part="${x.id}">
+            <i style="background:${x.color}"></i>
+            <span class="dl-name">${esc(x.name)}</span>
+            <span class="dl-pct">${fmt(x.cost / total * 100, 0)}%</span>
+            <span class="dl-val">${fmt(x.cost, 2)} zł</span>
+          </button>`).join('')}
+        </div>
+      </div>
+    </div>`;
+}
+
+$('#summary').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-part]');
+  if (!t) return;
+  donutSel = donutSel === t.dataset.part ? null : t.dataset.part;
+  renderSummary();
+});
 
 /* ============ CSV ============ */
 function csvCell(v) {
