@@ -66,12 +66,20 @@
 
       <p class="group-header">Samochód</p>
       <div class="group">
-        <label class="row">
-          <span class="row-label">Spalanie (l/100 km)</span>
+        <label class="row has-icon">
+          <span class="badge" style="background:var(--green)"><svg><use href="#i-leaf"/></svg></span>
+          <span class="row-label">Dziadkowa</span>
           <input type="number" id="rate" step="0.1" min="0" inputmode="decimal">
+          <span class="suffix">l/100</span>
+        </label>
+        <label class="row has-icon">
+          <span class="badge" style="background:var(--red)"><svg><use href="#i-flame"/></svg></span>
+          <span class="row-label">Dałem pizdzie miodu</span>
+          <input type="number" id="rate-hard" step="0.1" min="0" inputmode="decimal">
+          <span class="suffix">l/100</span>
         </label>
       </div>
-      <p class="footnote">Na tej podstawie liczę, ile litrów i złotych przepaliłeś na każdej trasie.</p>
+      <p class="footnote">Spalanie dla każdego stylu jazdy. Na tej podstawie liczę litry i złotówki na każdej trasie.</p>
 
       <p class="group-header">Kategorie</p>
       <div class="group" id="cat-list"></div>
@@ -122,6 +130,12 @@
 
         <p class="group-header">Kategoria</p>
         <div class="cat-picker" id="cat-picker"></div>
+
+        <p class="group-header">Styl jazdy</p>
+        <div class="seg" id="style-picker">
+          <button type="button" data-style="calm"><svg><use href="#i-leaf"/></svg>Dziadkowa</button>
+          <button type="button" data-style="hard"><svg><use href="#i-flame"/></svg>Dałem pizdzie miodu</button>
+        </div>
 
         <div class="group">
           <label class="row"><span class="row-label">Opis</span><input type="text" name="desc" placeholder="np. Castorama Poznań"></label>
