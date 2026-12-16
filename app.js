@@ -5,11 +5,11 @@ const KEY = 'trackerPaliwa.v1';
 const DEFAULT_RATE = 6.5;
 const COLORS = ['#ff9f0a', '#ff453a', '#bf5af2', '#64d2ff', '#30d158', '#ffd60a', '#ff375f', '#5e5ce6', '#ac8e68'];
 const DEFAULT_CATS = [
-  { id: 'zakupy', name: 'Zakupy', emoji: '🛒', color: '#ff9f0a' },
-  { id: 'jula', name: 'Jula', emoji: '🔧', color: '#ff453a' },
-  { id: 'vibing', name: 'Vibing', emoji: '🎧', color: '#bf5af2' },
-  { id: 'wyjazdy', name: 'Wyjazdy', emoji: '🧳', color: '#64d2ff' },
-  { id: 'inne', name: 'Inne', emoji: '📍', color: '#8e8e93' },
+  { id: 'zakupy', name: 'Zakupy', icon: 'cart', color: '#ff9f0a' },
+  { id: 'jula', name: 'Jula', icon: 'tool', color: '#ff453a' },
+  { id: 'vibing', name: 'Vibing', icon: 'headphones', color: '#bf5af2' },
+  { id: 'wyjazdy', name: 'Wyjazdy', icon: 'suitcase', color: '#64d2ff' },
+  { id: 'inne', name: 'Inne', icon: 'pin', color: '#8e8e93' },
 ];
 
 function normalize(d) {
@@ -21,6 +21,11 @@ function normalize(d) {
     settings: Object.assign({ rate: DEFAULT_RATE }, d.settings),
   };
   if (!out.categories.some((c) => c.id === 'inne')) out.categories.push({ ...DEFAULT_CATS[4] });
+  // migracja: emotki -> własne ikony
+  out.categories.forEach((c) => {
+    if (!ICONS[c.icon]) c.icon = (DEFAULT_CATS.find((d) => d.id === c.id) || DEFAULT_CATS[4]).icon;
+    delete c.emoji;
+  });
   // migracja ze starej wersji (służbowa/prywatna) -> kategoria "Inne"
   out.trips.forEach((t) => {
     if (!t.category || !out.categories.some((c) => c.id === t.category)) t.category = 'inne';
@@ -126,7 +131,7 @@ let selectedCat = 'zakupy';
 function renderCatPicker() {
   $('#cat-picker').innerHTML = db.categories.map((c) => `
     <button type="button" class="cat-chip ${c.id === selectedCat ? 'sel' : ''}" style="--c:${c.color}" data-cat="${c.id}">
-      <span class="em">${esc(c.emoji)}</span><span>${esc(c.name)}</span>
+      <span class="badge" style="background:${c.color}">${ico(c.icon)}</span><span>${esc(c.name)}</span>
     </button>`).join('');
 }
 $('#cat-picker').addEventListener('click', (e) => {
@@ -222,8 +227,8 @@ function groupByDay(list, rowFn) {
   return html;
 }
 
-function emptyState(emoji, title, text) {
-  return `<div class="empty"><span class="em">${emoji}</span><strong>${title}</strong>${text}</div>`;
+function emptyState(illu, title, text) {
+  return `<div class="empty">${ILLUSTRATIONS[illu]}<strong>${title}</strong>${text}</div>`;
 }
 
 function renderTrips() {
@@ -237,13 +242,13 @@ function renderTrips() {
     ${p ? `<div class="mini"><div class="l">Koszt</div><div class="v">${fmt(litersFor(km) * p, 0)} zł</div></div>` : ''}
     <div class="mini"><div class="l">Tras</div><div class="v">${list.length}</div></div>` : '';
   if (!list.length) {
-    $('#trip-list').innerHTML = emptyState('🚗', 'Brak tras', `w miesiącu: ${monthName(ym)}.<br>Dotknij <b>+</b>, żeby dodać.`);
+    $('#trip-list').innerHTML = emptyState('road', 'Brak tras', `w miesiącu: ${monthName(ym)}.<br>Dotknij <b>+</b>, żeby dodać.`);
     return;
   }
   $('#trip-list').innerHTML = groupByDay(list, (t) => {
     const c = cat(t.category), k = tripKm(t), l = litersFor(k);
     return `<div class="row has-icon tap" data-trip="${t.id}">
-      <div class="badge" style="background:${c.color}">${esc(c.emoji)}</div>
+      <div class="badge" style="background:${c.color}">${ico(c.icon)}</div>
       <div class="row-main">
         <div class="row-title">${esc(t.desc || c.name)}</div>
         <div class="row-sub">${esc(c.name)} · ${t.start} → ${t.end}</div>
@@ -367,7 +372,7 @@ function renderFuels() {
     <div class="mini"><div class="l">Wydano</div><div class="v">${fmt(A, 0)} zł</div></div>
     <div class="mini"><div class="l">Śr. cena</div><div class="v">${fmt(A / L, 2)} zł/l</div></div>` : '';
   if (!list.length) {
-    $('#fuel-list').innerHTML = emptyState('⛽', 'Brak tankowań', `w miesiącu: ${monthName(ym)}.<br>Dotknij <b>+</b>, żeby dodać.`);
+    $('#fuel-list').innerHTML = emptyState('pump', 'Brak tankowań', `w miesiącu: ${monthName(ym)}.<br>Dotknij <b>+</b>, żeby dodać.`);
     return;
   }
   $('#fuel-list').innerHTML = groupByDay(list, (f) => `
@@ -419,15 +424,15 @@ function renderSummary() {
       <div class="s">≈ ${fmt(s.liters, 1)} l paliwa${s.cost != null ? ` · ≈ ${fmt(s.cost, 2)} zł` : ''}</div>
     </div>
     <div class="tiles">
-      <div class="tile"><div class="l">⛽ Zatankowano</div><div class="v">${fmt(s.fuelL, 1)} l</div><div class="s">${fmt(s.fuelA, 2)} zł</div></div>
-      <div class="tile"><div class="l">💸 Śr. cena</div><div class="v">${s.price ? fmt(s.price, 2) : '—'}</div><div class="s">zł za litr</div></div>
-      <div class="tile"><div class="l">🧾 Na fakturę</div><div class="v">${fmt(s.invL, 1)} l</div><div class="s">${fmt(s.invA, 2)} zł</div></div>
-      <div class="tile"><div class="l">🚗 Tras</div><div class="v">${s.trips.length}</div><div class="s">spalanie ${fmt(db.settings.rate, 1)} l/100</div></div>
+      <div class="tile"><div class="l">${ico('fuel')}Zatankowano</div><div class="v">${fmt(s.fuelL, 1)} l</div><div class="s">${fmt(s.fuelA, 2)} zł</div></div>
+      <div class="tile"><div class="l">${ico('price')}Śr. cena</div><div class="v">${s.price ? fmt(s.price, 2) : '—'}</div><div class="s">zł za litr</div></div>
+      <div class="tile"><div class="l">${ico('receipt')}Na fakturę</div><div class="v">${fmt(s.invL, 1)} l</div><div class="s">${fmt(s.invA, 2)} zł</div></div>
+      <div class="tile"><div class="l">${ico('car')}Tras</div><div class="v">${s.trips.length}</div><div class="s">spalanie ${fmt(db.settings.rate, 1)} l/100</div></div>
     </div>
     <p class="group-header">Według kategorii</p>
     ${s.byCat.length ? `<div class="group">${s.byCat.map((x) => `
       <div class="row has-icon">
-        <div class="badge" style="background:${x.c.color}">${esc(x.c.emoji)}</div>
+        <div class="badge" style="background:${x.c.color}">${ico(x.c.icon)}</div>
         <div class="row-main">
           <div class="row-title">${esc(x.c.name)}</div>
           <div class="row-sub">${x.count} ${x.count === 1 ? 'trasa' : x.count < 5 ? 'trasy' : 'tras'} · ${fmt(x.liters, 1)} l</div>
@@ -509,7 +514,7 @@ function renderCategories() {
   $('#cat-list').innerHTML = db.categories.map((c) => {
     const n = db.trips.filter((t) => t.category === c.id).length;
     return `<div class="row has-icon tap" data-cat-edit="${c.id}">
-      <div class="badge" style="background:${c.color}">${esc(c.emoji)}</div>
+      <div class="badge" style="background:${c.color}">${ico(c.icon)}</div>
       <div class="row-main"><div class="row-title">${esc(c.name)}</div><div class="row-sub">${n} ${n === 1 ? 'trasa' : 'tras'}</div></div>
       ${c.id === 'inne' ? '' : `<button class="del-x" data-cat-del="${c.id}">Usuń</button>`}
     </div>`;
@@ -539,11 +544,11 @@ $('#cat-list').addEventListener('click', (e) => {
 $('#add-cat').addEventListener('click', () => {
   const name = $('#new-cat-name').value.trim();
   if (!name) return $('#new-cat-name').focus();
-  const emoji = $('#new-cat-emoji').value.trim() || '🚘';
+
   const used = db.categories.map((c) => c.color);
   const color = COLORS.find((c) => !used.includes(c)) || COLORS[db.categories.length % COLORS.length];
-  db.categories.splice(db.categories.length - 1, 0, { id: uid(), name: name.slice(0, 24), emoji, color });
-  $('#new-cat-name').value = ''; $('#new-cat-emoji').value = '';
+  db.categories.splice(db.categories.length - 1, 0, { id: uid(), name: name.slice(0, 24), icon: newCatIcon, color });
+  $('#new-cat-name').value = '';
   save(); render();
 });
 
@@ -568,7 +573,18 @@ $('#backup-import').addEventListener('change', async (e) => {
   }
 });
 
+let newCatIcon = 'star';
+function renderIconPicker() {
+  $('#icon-picker').innerHTML = CATEGORY_ICONS.map((k) =>
+    `<button type="button" class="icon-opt ${k === newCatIcon ? 'sel' : ''}" data-icon="${k}" aria-label="${k}">${ico(k)}</button>`).join('');
+}
+$('#icon-picker').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-icon]');
+  if (b) { newCatIcon = b.dataset.icon; renderIconPicker(); }
+});
+
 function renderSettings() {
+  renderIconPicker();
   if (document.activeElement !== $('#rate')) $('#rate').value = db.settings.rate;
   renderCategories();
   const kb = Math.round((localStorage.getItem(KEY) || '').length * 2 / 1024);

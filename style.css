@@ -123,7 +123,7 @@ main { max-width: 760px; margin: 0 auto; padding: 0 16px; }
 }
 
 .empty { text-align: center; padding: 60px 20px; color: var(--label-2); }
-.empty .em { font-size: 48px; display: block; margin-bottom: 10px; }
+.empty .illu { display: block; width: 200px; height: 150px; margin: 0 auto 14px; }
 .empty strong { display: block; color: var(--label); font-size: 20px; margin-bottom: 4px; }
 
 /* Mini statystyki pod tytułem */
@@ -210,7 +210,8 @@ dialog { color: var(--label); }
   padding: 12px 6px; border-radius: 14px; border: 2px solid transparent;
   background: var(--cell); cursor: pointer; font-size: 14px; font-weight: 500;
 }
-.cat-chip .em { font-size: 26px; line-height: 1; }
+.cat-chip .badge { width: 40px; height: 40px; border-radius: 11px; }
+.cat-chip .badge svg { width: 22px; height: 22px; }
 .cat-chip.sel { border-color: var(--c, var(--blue)); background: color-mix(in srgb, var(--c, var(--blue)) 18%, var(--cell)); }
 .cat-chip span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -234,7 +235,17 @@ dialog { color: var(--label); }
 
 /* Ustawienia */
 .add-cat { gap: 8px; }
-.add-cat input#new-cat-emoji { flex: 0 0 44px; text-align: center; font-size: 22px; }
+.icon-picker {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 8px;
+  padding: 12px 16px; border-bottom: .5px solid var(--sep);
+}
+.icon-opt {
+  aspect-ratio: 1; border-radius: 10px; border: 0; cursor: pointer;
+  background: var(--cell-2); color: var(--label-2); display: grid; place-items: center;
+}
+.icon-opt svg { width: 22px; height: 22px; }
+.icon-opt.sel { background: var(--blue); color: #fff; }
+.tile .l svg { width: 16px; height: 16px; color: var(--blue); }
 .add-cat input#new-cat-name { text-align: left; color: var(--label); }
 .pill {
   border: 0; border-radius: 99px; padding: 8px 16px; cursor: pointer;

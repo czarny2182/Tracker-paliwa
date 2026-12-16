@@ -87,13 +87,13 @@
       <p class="group-header">Kategorie</p>
       <div class="group" id="cat-list"></div>
       <div class="group">
+        <div class="icon-picker" id="icon-picker"></div>
         <div class="row add-cat">
-          <input type="text" id="new-cat-emoji" maxlength="4" placeholder="😎" aria-label="Emoji">
-          <input type="text" id="new-cat-name" maxlength="24" placeholder="Nowa kategoria" aria-label="Nazwa kategorii">
+          <input type="text" id="new-cat-name" maxlength="24" placeholder="Nazwa nowej kategorii" aria-label="Nazwa kategorii">
           <button class="pill" id="add-cat">Dodaj</button>
         </div>
       </div>
-      <p class="footnote">Dotknij kategorii, żeby zmienić jej nazwę.</p>
+      <p class="footnote">Wybierz ikonę, wpisz nazwę i dodaj. Dotknij kategorii na liście, żeby zmienić jej nazwę.</p>
 
       <p class="group-header">Kopia zapasowa</p>
       <div class="group">
@@ -189,6 +189,7 @@
     <button class="pill wide" data-close>Gotowe</button>
   </dialog>
 
+  <script src="icons.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
