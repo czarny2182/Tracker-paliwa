@@ -1,5 +1,5 @@
 'use strict';
-/* Własne ikony w stylu SF Symbols (wypełnione, siatka 24×24) + ilustracje pustych ekranów.
+/* Własne ikony w stylu SF Symbols (wypełnione, siatka 24×24) .
    Wszystkie ikony trafiają do jednego sprite'a SVG, używanego przez <use href="#i-nazwa">. */
 
 const ICONS = {
@@ -15,6 +15,8 @@ const ICONS = {
   camera: '<path fill-rule="evenodd" d="M9.2 3.5a1.5 1.5 0 0 0-1.3.7L7 5.5H5A2.5 2.5 0 0 0 2.5 8v9.5A2.5 2.5 0 0 0 5 20h14a2.5 2.5 0 0 0 2.5-2.5V8A2.5 2.5 0 0 0 19 5.5h-2l-.9-1.3a1.5 1.5 0 0 0-1.3-.7zM8.2 12.7a3.8 3.8 0 1 0 7.6 0 3.8 3.8 0 1 0-7.6 0z"/>',
   price: '<path fill-rule="evenodd" d="M3 4.5A1.5 1.5 0 0 1 4.5 3h6.8c.4 0 .8.2 1.1.4l8.2 8.2a1.5 1.5 0 0 1 0 2.1l-6.8 6.8a1.5 1.5 0 0 1-2.1 0l-8.2-8.2A1.5 1.5 0 0 1 3 11.3zM6.4 8a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0z"/>',
   receipt: '<path fill-rule="evenodd" d="M5 3.5A1.5 1.5 0 0 1 6.5 2h11A1.5 1.5 0 0 1 19 3.5v17.6l-2.3-1.5-2.4 1.5-2.3-1.5-2.3 1.5-2.4-1.5L5 21.1zM8.5 6.5v1.7h7V6.5zM8.5 10.2v1.7h7v-1.7zM8.5 13.9v1.7H13v-1.7z"/>',
+
+  check: '<path d="M9.6 17.2a1.2 1.2 0 0 1-.87-.37l-4.1-4.3a1.2 1.2 0 1 1 1.74-1.66l3.2 3.37 7.7-8.3a1.2 1.2 0 1 1 1.76 1.64l-8.55 9.24a1.2 1.2 0 0 1-.88.38z"/>',
 
   /* --- kategorie --- */
   cart: '<path d="M2.5 4a1 1 0 0 1 1-1h1.3a1.5 1.5 0 0 1 1.46 1.15L6.5 5.5h13.2a1 1 0 0 1 .97 1.24l-1.6 6.5a2 2 0 0 1-1.94 1.56H8.4l.3 1.2h9.3a1 1 0 0 1 0 2H8.3a1.5 1.5 0 0 1-1.46-1.15L4.4 5h-.9a1 1 0 0 1-1-1z"/><circle cx="9" cy="20.2" r="1.6"/><circle cx="17" cy="20.2" r="1.6"/>',
@@ -47,42 +49,3 @@ document.body.insertAdjacentHTML('afterbegin',
 function ico(name, cls = 'ic') {
   return `<svg class="${cls}" aria-hidden="true"><use href="#i-${ICONS[name] ? name : 'pin'}"/></svg>`;
 }
-
-/* Ilustracje pustych stanów */
-const ILLUSTRATIONS = {
-  road: `<svg class="illu" viewBox="0 0 200 150" aria-hidden="true">
-    <defs>
-      <radialGradient id="glowB" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#0a84ff" stop-opacity=".35"/><stop offset="1" stop-color="#0a84ff" stop-opacity="0"/></radialGradient>
-      <linearGradient id="roadG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#3a3a3c"/></linearGradient>
-      <linearGradient id="carG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#409cff"/><stop offset="1" stop-color="#0a6cdf"/></linearGradient>
-    </defs>
-    <circle cx="100" cy="68" r="70" fill="url(#glowB)"/>
-    <path d="M86 30h28l46 112H40z" fill="url(#roadG)"/>
-    <path d="M100 36v10M100 56v14M100 82v18M100 112v22" stroke="#ffd60a" stroke-width="3" stroke-linecap="round"/>
-    <g transform="translate(62 70)">
-      <ellipse cx="38" cy="50" rx="36" ry="5" fill="#000" opacity=".45"/>
-      <path d="M8 34l6-16a8 8 0 0 1 7.5-5.2h33A8 8 0 0 1 62 18l6 16v12a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3z" fill="url(#carG)"/>
-      <path d="M17 31l4.5-12a4 4 0 0 1 3.7-2.6h25.6a4 4 0 0 1 3.7 2.6L59 31z" fill="#0b2a4d" opacity=".85"/>
-      <circle cx="18" cy="39" r="3.2" fill="#fff"/><circle cx="58" cy="39" r="3.2" fill="#fff"/>
-      <rect x="11" y="47" width="9" height="7" rx="2" fill="#1c1c1e"/><rect x="56" y="47" width="9" height="7" rx="2" fill="#1c1c1e"/>
-    </g>
-    <circle cx="40" cy="40" r="2" fill="#64d2ff" opacity=".7"/><circle cx="160" cy="30" r="1.6" fill="#bf5af2" opacity=".8"/><circle cx="170" cy="70" r="2.2" fill="#ff9f0a" opacity=".6"/>
-  </svg>`,
-  pump: `<svg class="illu" viewBox="0 0 200 150" aria-hidden="true">
-    <defs>
-      <radialGradient id="glowG" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#30d158" stop-opacity=".3"/><stop offset="1" stop-color="#30d158" stop-opacity="0"/></radialGradient>
-      <linearGradient id="pumpG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3ee06a"/><stop offset="1" stop-color="#1fa846"/></linearGradient>
-      <linearGradient id="dropG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd60a"/><stop offset="1" stop-color="#ff9f0a"/></linearGradient>
-    </defs>
-    <circle cx="100" cy="70" r="70" fill="url(#glowG)"/>
-    <ellipse cx="96" cy="136" rx="46" ry="5" fill="#000" opacity=".45"/>
-    <rect x="62" y="28" width="56" height="106" rx="10" fill="url(#pumpG)"/>
-    <rect x="71" y="38" width="38" height="26" rx="5" fill="#0d3b1c"/>
-    <path d="M77 46h26M77 55h16" stroke="#3ee06a" stroke-width="3" stroke-linecap="round"/>
-    <rect x="56" y="126" width="68" height="10" rx="4" fill="#2c2c2e"/>
-    <path d="M118 74h8a6 6 0 0 1 6 6v26a5 5 0 0 0 10 0V64l-10-10" fill="none" stroke="#8e8e93" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M155 70c0 0-11 13-11 21a11 11 0 0 0 22 0c0-8-11-21-11-21z" fill="url(#dropG)"/>
-    <path d="M150 92a5 5 0 0 0 5 5" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".7"/>
-    <circle cx="44" cy="44" r="2" fill="#64d2ff" opacity=".7"/><circle cx="36" cy="96" r="1.6" fill="#ffd60a" opacity=".7"/>
-  </svg>`,
-};
