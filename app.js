@@ -115,6 +115,15 @@ function pricePerLiter(ym) {
   return avg(inMonth(db.fuels, ym)) ?? avg(db.fuels);
 }
 
+/* Cena dla trasy: dzienna (jeśli wpisana) albo średnia z tankowań */
+const tripPrice = (t) => (t.price > 0 ? t.price : pricePerLiter(t.date.slice(0, 7)));
+const tripCost = (t) => { const p = tripPrice(t); return p ? tripLiters(t) * p : null; };
+/* Suma kosztów; null, gdy żadna trasa nie ma ceny */
+const sumCost = (list) => {
+  const c = list.map(tripCost).filter((x) => x != null);
+  return c.length ? c.reduce((a, b) => a + b, 0) : null;
+};
+
 /* ============ Nawigacja ============ */
 document.querySelectorAll('.tab').forEach((tab) => {
   tab.addEventListener('click', () => {
@@ -181,11 +190,18 @@ function updateTripCalc() {
     box.innerHTML = '<span class="big">Błąd</span><span class="sub">Koniec mniejszy niż start</span>';
     return;
   }
-  const l = litersFor(km, selectedStyle), p = pricePerLiter(tripForm.date.value.slice(0, 7) || currentMonth());
+  const l = litersFor(km, selectedStyle);
+  const p = num(tripForm.price.value) || pricePerLiter((tripForm.date.value || today()).slice(0, 7));
   box.innerHTML = `<span class="big">${u(fmt(km, 0), 'km')}</span>
     <span class="sub">około ${fmt(l, 2)} l${p ? ` · ${fmt(l * p, 2)} zł` : ''}</span>`;
 }
 ['input', 'change'].forEach((ev) => tripForm.addEventListener(ev, updateTripCalc));
+
+function updatePricePlaceholder() {
+  const avg = pricePerLiter((tripForm.date.value || today()).slice(0, 7));
+  tripForm.price.placeholder = avg ? `śr. ${fmt(avg, 2)}` : 'opcjonalnie';
+}
+tripForm.date.addEventListener('change', updatePricePlaceholder);
 
 function openTrip(trip) {
   editingTripId = trip ? trip.id : null;
@@ -198,6 +214,7 @@ function openTrip(trip) {
     tripForm.start.value = trip.start;
     tripForm.end.value = trip.end;
     tripForm.desc.value = trip.desc;
+    tripForm.price.value = trip.price || '';
     selectedCat = trip.category;
     selectedStyle = trip.style || 'calm';
   } else {
@@ -206,7 +223,11 @@ function openTrip(trip) {
     if (lastEnd) tripForm.start.value = lastEnd;
     if (!db.categories.some((c) => c.id === selectedCat)) selectedCat = db.categories[0].id;
     selectedStyle = 'calm';
+    // podpowiedź: cena wpisana dziś przy innej trasie
+    const same = db.trips.find((t) => t.date === tripForm.date.value && t.price > 0);
+    if (same) tripForm.price.value = same.price;
   }
+  updatePricePlaceholder();
   renderCatPicker();
   renderStylePicker();
   updateTripCalc();
@@ -222,7 +243,7 @@ tripForm.addEventListener('submit', (e) => {
   if (end <= start) return err('Stan końcowy musi być większy niż startowy.');
   const clash = db.trips.find((t) => t.id !== editingTripId && start < t.end && end > t.start);
   if (clash && !confirm(`Zakres ${start}–${end} nachodzi na trasę z ${fmtDate(clash.date)} (${clash.start}–${clash.end}). Te same km policzysz dwa razy. Zapisać mimo to?`)) return;
-  const data = { date: tripForm.date.value, start, end, category: selectedCat, style: selectedStyle, desc: tripForm.desc.value.trim() };
+  const data = { date: tripForm.date.value, start, end, category: selectedCat, style: selectedStyle, price: num(tripForm.price.value) || null, desc: tripForm.desc.value.trim() };
   if (editingTripId) Object.assign(db.trips.find((t) => t.id === editingTripId), data);
   else db.trips.push({ id: uid(), ...data });
   if (save()) {
@@ -270,25 +291,25 @@ function renderTrips() {
   const ym = currentMonth();
   const list = inMonth(db.trips, ym);
   const km = list.reduce((s, t) => s + tripKm(t), 0);
-  const p = pricePerLiter(ym);
+  const cost = sumCost(list);
   $('#trip-chips').innerHTML = list.length ? statStrip([
     ['Dystans', u(fmt(km, 0), 'km')],
     ['Paliwo', u(fmt(sumLiters(list), 1), 'l')],
-    ['Koszt', p ? u(fmt(sumLiters(list) * p, 0), 'zł') : '—'],
+    ['Koszt', cost != null ? u(fmt(cost, 0), 'zł') : '—'],
   ]) : '';
   if (!list.length) {
     $('#trip-list').innerHTML = emptyState('car', 'Brak tras', `Trasy dodane w miesiącu ${monthName(ym)} pojawią się tutaj. Dotknij +, żeby dodać pierwszą.`);
     return;
   }
   $('#trip-list').innerHTML = groupByDay(list, (t) => {
-    const c = cat(t.category), k = tripKm(t), l = tripLiters(t);
+    const c = cat(t.category), k = tripKm(t), l = tripLiters(t), tc = tripCost(t);
     return `<div class="row has-icon tap" data-trip="${t.id}">
       <div class="badge" style="background:${c.color}">${ico(c.icon)}</div>
       <div class="row-main">
         <div class="row-title">${esc(t.desc || c.name)}</div>
-        <div class="row-sub">${t.style === 'hard' ? `<span class="hard">${ico('flame', 'ic-inline')}</span>` : ''}${esc(c.name)} · ${t.start} → ${t.end}</div>
+        <div class="row-sub">${t.style === 'hard' ? `<span class="hard">${ico('flame', 'ic-inline')}</span>` : ''}${esc(c.name)} · ${t.start} → ${t.end}${t.price ? ` · ${fmt(t.price, 2)} zł/l` : ''}</div>
       </div>
-      <div class="row-value"><div class="v">${u(fmt(k, 0), 'km')}</div><div class="s">${fmt(l, 1)} l${p ? ` · ${fmt(l * p, 0)} zł` : ''}</div></div>
+      <div class="row-value"><div class="v">${u(fmt(k, 0), 'km')}</div><div class="s">${fmt(l, 1)} l${tc != null ? ` · ${fmt(tc, 0)} zł` : ''}</div></div>
       ${CHEV}
     </div>`;
   });
@@ -436,7 +457,7 @@ function summary(ym) {
   const byCat = db.categories.map((c) => {
     const ct = trips.filter((t) => t.category === c.id);
     const k = ct.reduce((s, t) => s + tripKm(t), 0), l = sumLiters(ct);
-    return { c, km: k, liters: l, cost: price ? l * price : null,
+    return { c, km: k, liters: l, cost: sumCost(ct),
       count: trips.filter((t) => t.category === c.id).length };
   }).filter((x) => x.count).sort((a, b) => b.km - a.km);
   const fuelL = fuels.reduce((s, f) => s + f.liters, 0);
@@ -444,7 +465,7 @@ function summary(ym) {
   const inv = fuels.filter((f) => f.invoice);
   return {
     trips, fuels, price, km, byCat,
-    liters: sumLiters(trips), cost: price ? sumLiters(trips) * price : null,
+    liters: sumLiters(trips), cost: sumCost(trips),
     kmCalm: trips.filter((t) => t.style !== 'hard').reduce((s, t) => s + tripKm(t), 0),
     kmHard: trips.filter((t) => t.style === 'hard').reduce((s, t) => s + tripKm(t), 0),
     fuelL, fuelA,
@@ -488,7 +509,7 @@ function renderSummary() {
         </div>
         <div class="row-value"><div class="v">${u(fmt(x.km, 0), 'km')}</div><div class="s">${x.cost != null ? `${fmt(x.cost, 2)} zł` : '—'}</div></div>
       </div>`).join('')}</div>` : ''}
-    ${s.price ? '' : '<p class="footnote">Dodaj tankowanie, żeby policzyć koszt w złotówkach.</p>'}`;
+    ${s.trips.length && s.cost == null ? '<p class="footnote">Wpisz cenę paliwa przy trasie albo dodaj tankowanie, żeby policzyć koszt w złotówkach.</p>' : ''}`;
 }
 
 /* ============ CSV ============ */
@@ -505,10 +526,10 @@ function buildCsv(ym) {
   rows.push([`Spalanie: dziadkowa ${csvNum(db.settings.rate, 1)}, dałem pizdzie miodu ${csvNum(db.settings.rateHard, 1)} l/100 km`, `Średnia cena: ${s.price ? csvNum(s.price) + ' zł/l' : 'brak'}`]);
   rows.push([]);
   rows.push(['TRASY']);
-  rows.push(['Data', 'Kategoria', 'Styl jazdy', 'Opis', 'Licznik start', 'Licznik koniec', 'Km', 'Litry', 'Koszt (zł)']);
+  rows.push(['Data', 'Kategoria', 'Styl jazdy', 'Opis', 'Licznik start', 'Licznik koniec', 'Km', 'Litry', 'Cena (zł/l)', 'Źródło ceny', 'Koszt (zł)']);
   [...s.trips].reverse().forEach((t) => {
     const k = tripKm(t), l = tripLiters(t);
-    rows.push([fmtDate(t.date), cat(t.category).name, STYLES[t.style], t.desc, t.start, t.end, k, csvNum(l), csvNum(s.price ? l * s.price : null)]);
+    rows.push([fmtDate(t.date), cat(t.category).name, STYLES[t.style], t.desc, t.start, t.end, k, csvNum(l), csvNum(tripPrice(t)), t.price > 0 ? 'dzienna' : 'średnia z tankowań', csvNum(tripCost(t))]);
   });
   rows.push([]);
   rows.push(['TANKOWANIA']);
