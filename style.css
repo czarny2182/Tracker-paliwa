@@ -372,3 +372,10 @@ dialog { color: var(--label); }
   .donut-wrap { flex-direction: column; align-items: stretch; }
   .donut { margin: 0 auto; }
 }
+
+/* Przełącznik metryki na wykresie */
+.seg-sm { grid-template-columns: repeat(3, 1fr); margin: 14px 0 0; background: var(--cell-2); }
+.seg-sm button { min-height: 32px; font-size: 13px; }
+.seg-sm button:disabled { color: var(--label-3); cursor: default; }
+.donut-note { margin: 10px 0 0; font-size: 13px; line-height: 18px; color: var(--label-2); }
+.donut-note.warn { color: var(--orange); }

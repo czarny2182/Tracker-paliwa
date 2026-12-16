@@ -61,7 +61,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const $ = (s) => document.querySelector(s);
 const pad = (n) => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const num = (v) => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
+const num = (v) => { const n = parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
 const fmt = (n, d = 1) => n.toLocaleString('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtDate = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y}`; };
 const dayLabel = (iso) => {
@@ -77,6 +77,7 @@ const dayLabel = (iso) => {
 const u = (v, unit) => `${v}<small class="unit">${unit}</small>`;
 /* odmiana: 1 trasa, 2 trasy, 5 tras */
 const trasy = (n) => `${n} ${n === 1 ? 'trasa' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'trasy' : 'tras'}`;
+const numStr = (v) => (v == null || v === '' ? '' : String(v).replace('.', ','));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tripKm = (t) => Math.max(0, t.end - t.start);
 const rateFor = (style) => (style === 'hard' ? db.settings.rateHard : db.settings.rate);
@@ -224,7 +225,7 @@ function openTrip(trip) {
     tripForm.start.value = trip.start;
     tripForm.end.value = trip.end;
     tripForm.desc.value = trip.desc;
-    tripForm.price.value = trip.price || '';
+    tripForm.price.value = numStr(trip.price);
     selectedCat = trip.category;
     selectedStyle = trip.style || 'calm';
   } else {
@@ -235,7 +236,7 @@ function openTrip(trip) {
     selectedStyle = 'calm';
     // podpowiedź: cena wpisana dziś przy innej trasie
     const same = db.trips.find((t) => t.date === tripForm.date.value && t.price > 0);
-    if (same) tripForm.price.value = same.price;
+    if (same) tripForm.price.value = numStr(same.price);
   }
   updatePricePlaceholder();
   renderCatPicker();
@@ -393,8 +394,8 @@ function openFuel(fuel) {
   fuelForm.reset();
   if (fuel) {
     fuelForm.date.value = fuel.date;
-    fuelForm.liters.value = fuel.liters;
-    fuelForm.amount.value = fuel.amount;
+    fuelForm.liters.value = numStr(fuel.liters);
+    fuelForm.amount.value = numStr(fuel.amount);
     fuelForm.invoice.checked = fuel.invoice;
     pendingPhoto = fuel.photo || null;
   } else {
@@ -524,42 +525,60 @@ function renderSummary() {
 }
 
 /* ============ Wykres kołowy kosztów wg kategorii ============ */
-let donutSel = null; // id kategorii zaznaczonej na wykresie
+let donutSel = null;     // id kategorii zaznaczonej na wykresie
+let donutMetric = 'cost'; // co pokazuje wykres: cost | km | liters
+const METRICS = {
+  cost: { label: 'Koszt', unit: 'zł', dec: 2, big: 0, sub: 'koszt paliwa' },
+  km: { label: 'Km', unit: 'km', dec: 0, big: 0, sub: 'przejechane' },
+  liters: { label: 'Litry', unit: 'l', dec: 1, big: 1, sub: 'spalone paliwo' },
+};
 
-function donutData(s) {
-  const parts = s.byCat.filter((x) => x.cost > 0)
-    .map((x) => ({ id: x.c.id, name: x.c.name, color: x.c.color, cost: x.cost, km: x.km }))
-    .sort((a, b) => b.cost - a.cost);
+function donutData(s, metric) {
+  const val = (x) => (metric === 'cost' ? x.cost || 0 : metric === 'km' ? x.km : x.liters);
+  const parts = s.byCat.map((x) => ({ id: x.c.id, name: x.c.name, color: x.c.color, value: val(x) }))
+    .filter((x) => x.value > 0)
+    .sort((a, b) => b.value - a.value);
   if (parts.length <= 6) return parts;
   // najwyżej 6 kawałków: reszta trafia do "Pozostałe"
   const rest = parts.slice(5);
   return [...parts.slice(0, 5), { id: '__rest', name: 'Pozostałe', color: '#636366',
-    cost: rest.reduce((a, x) => a + x.cost, 0), km: rest.reduce((a, x) => a + x.km, 0) }];
+    value: rest.reduce((a, x) => a + x.value, 0) }];
 }
 
 function donutCard(s) {
-  const parts = donutData(s);
+  if (!s.trips.length) return '';
+  const hasCost = s.byCat.some((x) => x.cost > 0);
+  const missing = s.trips.filter((t) => tripCost(t) == null).length;
+  const metric = donutMetric === 'cost' && !hasCost ? 'km' : donutMetric;
+  const M = METRICS[metric];
+  const parts = donutData(s, metric);
   if (!parts.length) return '';
-  const total = parts.reduce((a, x) => a + x.cost, 0);
+  const total = parts.reduce((a, x) => a + x.value, 0);
   if (!parts.some((x) => x.id === donutSel)) donutSel = null;
   const R = 70, C = 2 * Math.PI * R, GAP = parts.length > 1 ? 2.5 : 0;
   let acc = 0;
   const arcs = parts.map((x) => {
-    const len = x.cost / total * C;
+    const len = x.value / total * C;
     const seg = `<circle class="arc ${donutSel && donutSel !== x.id ? 'dim' : ''}" data-part="${x.id}" r="${R}" cx="90" cy="90"
-      stroke="${x.color}" stroke-dasharray="${Math.max(len - GAP, 0.5)} ${C}" stroke-dashoffset="${-acc}"><title>${esc(x.name)}: ${fmt(x.cost, 2)} zł</title></circle>`;
+      stroke="${x.color}" stroke-dasharray="${Math.max(len - GAP, 0.5)} ${C}" stroke-dashoffset="${-acc}"><title>${esc(x.name)}: ${fmt(x.value, M.dec)} ${M.unit}</title></circle>`;
     acc += len;
     return seg;
   }).join('');
   const sel = parts.find((x) => x.id === donutSel);
+  const pct = (v) => `${fmt(v / total * 100, 0)}%`;
   const center = sel
-    ? `<div class="dc-l">${esc(sel.name)}</div><div class="dc-v">${u(fmt(sel.cost, 0), 'zł')}</div><div class="dc-s">${fmt(sel.cost / total * 100, 0)}% kosztów</div>`
-    : `<div class="dc-l">Razem</div><div class="dc-v">${u(fmt(total, 0), 'zł')}</div><div class="dc-s">koszt paliwa</div>`;
+    ? `<div class="dc-l">${esc(sel.name)}</div><div class="dc-v">${u(fmt(sel.value, M.big), M.unit)}</div><div class="dc-s">${pct(sel.value)}</div>`
+    : `<div class="dc-l">Razem</div><div class="dc-v">${u(fmt(total, M.big), M.unit)}</div><div class="dc-s">${M.sub}</div>`;
+  const seg = Object.entries(METRICS).map(([k, m]) =>
+    `<button type="button" data-metric="${k}" class="${k === metric ? 'sel' : ''}" ${k === 'cost' && !hasCost ? 'disabled' : ''}>${m.label}</button>`).join('');
   return `
     <div class="card big donut-card">
-      <div class="card-h" style="color:var(--orange)">${ico('price')}Koszty wg kategorii</div>
+      <div class="card-h" style="color:var(--orange)">${ico('price')}Wg kategorii</div>
+      <div class="seg seg-sm">${seg}</div>
+      ${hasCost ? '' : '<p class="donut-note">Brak cen paliwa w tym miesiącu, więc pokazuję kilometry. Dodaj tankowanie albo wpisz cenę przy trasie, żeby zobaczyć koszty.</p>'}
+      ${metric === 'cost' && missing ? `<p class="donut-note warn">${trasy(missing)} bez ceny paliwa – nie ${missing === 1 ? 'jest wliczona' : 'są wliczone'} do kosztów. Wpisz cenę przy trasie albo dodaj tankowanie.</p>` : ''}
       <div class="donut-wrap">
-        <div class="donut" role="img" aria-label="Koszty wg kategorii: ${parts.map((x) => `${esc(x.name)} ${fmt(x.cost, 0)} zł`).join(', ')}">
+        <div class="donut" role="img" aria-label="${M.label} wg kategorii: ${parts.map((x) => `${esc(x.name)} ${fmt(x.value, M.dec)} ${M.unit}`).join(', ')}">
           <svg viewBox="0 0 180 180">
             <circle r="${R}" cx="90" cy="90" class="track"/>
             <g transform="rotate(-90 90 90)">${arcs}</g>
@@ -570,8 +589,8 @@ function donutCard(s) {
           <button type="button" class="dl-row ${donutSel === x.id ? 'sel' : ''} ${donutSel && donutSel !== x.id ? 'dim' : ''}" data-part="${x.id}">
             <i style="background:${x.color}"></i>
             <span class="dl-name">${esc(x.name)}</span>
-            <span class="dl-pct">${fmt(x.cost / total * 100, 0)}%</span>
-            <span class="dl-val">${fmt(x.cost, 2)} zł</span>
+            <span class="dl-pct">${pct(x.value)}</span>
+            <span class="dl-val">${fmt(x.value, M.dec)} ${M.unit}</span>
           </button>`).join('')}
         </div>
       </div>
@@ -579,6 +598,8 @@ function donutCard(s) {
 }
 
 $('#summary').addEventListener('click', (e) => {
+  const m = e.target.closest('[data-metric]');
+  if (m && !m.disabled) { donutMetric = m.dataset.metric; renderSummary(); return; }
   const t = e.target.closest('[data-part]');
   if (!t) return;
   donutSel = donutSel === t.dataset.part ? null : t.dataset.part;
@@ -647,7 +668,7 @@ $('#export-csv').addEventListener('click', () => {
 /* ============ USTAWIENIA ============ */
 [['#rate', 'rate'], ['#rate-hard', 'rateHard']].forEach(([sel, key]) => $(sel).addEventListener('change', () => {
   const r = num($(sel).value);
-  if (r <= 0) { alert('Podaj spalanie większe od zera.'); $(sel).value = db.settings[key]; return; }
+  if (r <= 0) { alert('Podaj spalanie większe od zera.'); $(sel).value = numStr(db.settings[key]); return; }
   db.settings[key] = r;
   if (save()) render();
 }));
@@ -727,8 +748,8 @@ $('#icon-picker').addEventListener('click', (e) => {
 
 function renderSettings() {
   renderIconPicker();
-  if (document.activeElement !== $('#rate')) $('#rate').value = db.settings.rate;
-  if (document.activeElement !== $('#rate-hard')) $('#rate-hard').value = db.settings.rateHard;
+  if (document.activeElement !== $('#rate')) $('#rate').value = numStr(db.settings.rate);
+  if (document.activeElement !== $('#rate-hard')) $('#rate-hard').value = numStr(db.settings.rateHard);
   renderCategories();
   const kb = Math.round((localStorage.getItem(KEY) || '').length * 2 / 1024);
   $('#storage-info').textContent = `Zajęte: ok. ${kb} KB z ok. 5 MB. Najwięcej zajmują zdjęcia paragonów. Dane są tylko na tym urządzeniu – rób kopię.`;
